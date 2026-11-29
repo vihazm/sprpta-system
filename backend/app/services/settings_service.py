@@ -95,7 +95,9 @@ def save_time_targets(db: Session, admin: Principal, data: TimeTargetsBody) -> S
         severity = found[target.severity_id]
         if not target.forward_days <= target.decide_days <= target.close_days:
             raise SettingsError(
-                422, "targets_out_of_order", f"{severity.name}: forward by, decide by and close by must not get shorter."
+                422,
+                "targets_out_of_order",
+                f"{severity.name}: forward by, decide by and close by must not get shorter.",
             )
         changes = {
             field: {"from": getattr(severity, field), "to": getattr(target, field)}
@@ -115,11 +117,13 @@ def save_time_targets(db: Session, admin: Principal, data: TimeTargetsBody) -> S
 
 
 def save_rating(db: Session, admin: Principal, data: RatingBody) -> Settings:
-    """Change the rating constants. Any change raises the formula version, so later snapshots show which rules made them."""
+    """Change the rating constants. Any change raises the formula version, so a snapshot shows which rules made it."""
     bands = data.band_limits
     if not bands.excellent > bands.good > bands.needs_improvement:
         raise SettingsError(
-            422, "bands_out_of_order", "The band limits must go down: Excellent above Good, Good above Needs improvement."
+            422,
+            "bands_out_of_order",
+            "The band limits must go down: Excellent above Good, Good above Needs improvement.",
         )
     found = _find_severities(db, [w.severity_id for w in data.weights])
 

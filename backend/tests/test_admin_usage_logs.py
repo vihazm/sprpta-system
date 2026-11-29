@@ -50,8 +50,8 @@ def test_a_failed_sign_in_shows_why(client, db):
 
 
 def test_filters_by_role_search_and_date(client, db):
-    make_user(db, "office@sprpta.test", UserRole.L1, full_name="Kamal Silva")
-    sign_in(client, "office@sprpta.test")
+    make_user(db, "kamal_office@sprpta.test", UserRole.L1, full_name="Kamal Silva")
+    sign_in(client, "kamal_office@sprpta.test")
     admin(client, db)
     old = UsageLog(event_type="login", user_id=None, occurred_at=datetime.now(LOCAL) - timedelta(days=10))
     db.add(old)
@@ -59,7 +59,8 @@ def test_filters_by_role_search_and_date(client, db):
 
     assert [r["who"] for r in client.get(URL, params={"role": "l1"}).json()["items"]] == ["Kamal Silva"]
     assert [r["who"] for r in client.get(URL, params={"search": "kamal"}).json()["items"]] == ["Kamal Silva"]
-    assert client.get(URL, params={"search": "office@"}).json()["total"] == 1
+    assert client.get(URL, params={"search": "kamal_office"}).json()["total"] == 1  # an underscore is matched as typed
+    assert client.get(URL, params={"search": "kamal%"}).json()["total"] == 0
 
     today = datetime.now(LOCAL).date().isoformat()
     assert client.get(URL, params={"date_from": today, "date_to": today}).json()["total"] == 2
