@@ -135,6 +135,17 @@ export function MessageTemplatesSkeleton() {
   );
 }
 
+export function SettingsSkeleton() {
+  return (
+    <div className={stack}>
+      <HeadingBar />
+      <SkeletonGrid cells={[[5, "min-h-[22rem]"], [7, "min-h-[32rem]"]]} />
+    </div>
+  );
+}
+
+export const UsageLogsSkeleton = () => <TableCard rows={10} />;
+
 const statistics: Cell[] = [
   [12, "min-h-[9rem]"],
   [12, "min-h-[7rem]"],
