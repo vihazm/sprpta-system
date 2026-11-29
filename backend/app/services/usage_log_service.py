@@ -55,11 +55,13 @@ def list_usage(
     elif role:
         conditions.append(User.role == UserRole(role))
     if search:
-        pattern = f"%{search.replace('%', '').replace('_', '')}%"
-        conditions.append(or_(User.full_name.ilike(pattern), User.login.ilike(pattern)))
+        conditions.append(
+            or_(User.full_name.icontains(search, autoescape=True), User.login.icontains(search, autoescape=True))
+        )
 
     base = select(UsageLog).outerjoin(User, User.id == UsageLog.user_id).where(*conditions)
-    counts = dict(db.execute(base.with_only_columns(UsageLog.event_type, func.count()).group_by(UsageLog.event_type)).all())
+    per_event = base.with_only_columns(UsageLog.event_type, func.count()).group_by(UsageLog.event_type)
+    counts = dict(db.execute(per_event).all())
     if event:
         base = base.where(UsageLog.event_type == event)
 
