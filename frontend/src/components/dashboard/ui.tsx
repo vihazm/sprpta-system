@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export type Tone = "ok" | "warn" | "crit" | "info";
 
-type ChipTone = Tone | "brand";
+export type ChipTone = Tone | "brand";
 
 const CHIP_STYLES: Record<ChipTone, string> = {
   ok: "bg-emerald-50 text-emerald-800",
