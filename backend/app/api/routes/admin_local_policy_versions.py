@@ -1,9 +1,9 @@
 """Admin workflow for versioned fictional AI1 documents in a local database."""
 import json
 import os
+import time
 from typing import Annotated
 
-import httpx
 import pymupdf
 from fastapi import APIRouter, Depends, Form, Response, UploadFile
 from pydantic import BaseModel, Field, StringConstraints
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import error, require_roles
 from app.db.session import get_db
+from app.services import ai_adapter, policy_rag
 from app.services.local_policy_reader import split_clauses
 
 router = APIRouter(
@@ -47,21 +48,6 @@ def load_version(db: Session, version_id: int, *, lock: bool = False):
     if row is None:
         raise error(404, "version_missing", "Policy version not found.")
     return row
-
-
-def embed(texts: list[str]) -> list[list[float]]:
-    try:
-        response = httpx.post(
-            "http://127.0.0.1:11434/api/embed",
-            json={"model": "bge-m3", "input": texts},
-            timeout=60,
-        ).raise_for_status()
-        vectors = response.json()["embeddings"]
-        if len(vectors) != len(texts) or any(len(vector) != 1024 for vector in vectors):
-            raise ValueError("Unexpected embedding dimensions")
-    except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
-        raise error(503, "embedding_unavailable", "Local embedding service unavailable.") from exc
-    return vectors
 
 
 @router.post("", status_code=201)
@@ -134,12 +120,19 @@ def index_reviewed_version(version_id: int, db: Database):
     clauses = version["reviewed_clauses"]
     if version["status"] != "draft" or not clauses:
         raise error(409, "review_required", "Review a draft before indexing.")
-    for position, (clause, vector) in enumerate(zip(clauses, embed([c["text"] for c in clauses]), strict=True), 1):
+    try:
+        vectors = ai_adapter.embed([clause["text"] for clause in clauses], time.monotonic() + 120)
+    except ai_adapter.AiUnavailable as exc:
+        db.execute(text("UPDATE rag_local_versions SET index_error = :reason WHERE id = :id"),
+                   {"id": version_id, "reason": str(exc)})
+        db.commit()
+        raise error(503, "embedding_unavailable", "Local embedding service unavailable.") from exc
+    for position, (clause, vector) in enumerate(zip(clauses, vectors, strict=True), 1):
         db.execute(text("""
             INSERT INTO rag_local_clauses (version_id, position, ref, page_start, page_end, clause_text, embedding)
             VALUES (:id, :position, :ref, :page_start, :page_end, :text, CAST(:embedding AS vector))
             """), {**clause, "id": version_id, "position": position, "embedding": json.dumps(vector)})
-    db.execute(text("UPDATE rag_local_versions SET status = 'indexed' WHERE id = :id"), {"id": version_id})
+    db.execute(text("UPDATE rag_local_versions SET status = 'indexed', index_error = NULL WHERE id = :id"), {"id": version_id})
     db.commit()
     return {"status": "indexed", "clause_count": len(clauses)}
 
@@ -164,14 +157,8 @@ def activate_version(version_id: int, db: Database, approval_confirmed: bool = F
 
 @router.post("/retrieval-demo")
 def retrieve_active_clauses(body: RetrievalQuery, db: Database):
-    vector, = embed([body.complaint])
-    rows = db.execute(text("""
-        SELECT v.id AS version_id, v.document_key, v.version_label, v.filename,
-               c.ref, c.page_start, c.page_end, c.clause_text
-        FROM rag_local_clauses c JOIN rag_local_versions v ON v.id = c.version_id
-        WHERE v.status = 'active' AND v.approved
-          AND 1 - (c.embedding <=> CAST(:query AS vector)) >= 0.65
-        ORDER BY c.embedding <=> CAST(:query AS vector), v.id, c.position
-        LIMIT 5
-        """), {"query": json.dumps(vector)}).mappings().all()
-    return {"clauses": [dict(row) for row in rows]}
+    try:
+        vector, = ai_adapter.embed([body.complaint])
+    except ai_adapter.AiUnavailable as exc:
+        raise error(503, "embedding_unavailable", "Local embedding service unavailable.") from exc
+    return {"clauses": policy_rag.find_clauses(db, vector, limit=5)}

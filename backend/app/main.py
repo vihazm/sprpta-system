@@ -12,7 +12,6 @@ from app.api.routes import (
     admin_settings,
     admin_statistics,
     admin_local_policy_versions,
-    admin_policy_preview,
     admin_system_health,
     admin_usage_logs,
     admin_users,
@@ -74,7 +73,6 @@ app.include_router(l2_dashboard.router)
 app.include_router(l2_cases.router)
 app.include_router(l2_recommendations.router)
 if settings.is_development:
-    app.include_router(admin_policy_preview.router)
     app.include_router(admin_local_policy_versions.router)
 
 

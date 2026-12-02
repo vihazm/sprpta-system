@@ -10,10 +10,12 @@ CREATE TABLE IF NOT EXISTS rag_local_versions (
     page_count integer NOT NULL CHECK (page_count > 0),
     reviewed_clauses jsonb,
     approved boolean NOT NULL DEFAULT false,
+    index_error text,
     status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'indexed', 'active', 'retired')),
     UNIQUE (document_key, version_label),
     CHECK (status <> 'active' OR approved)
 );
+ALTER TABLE rag_local_versions ADD COLUMN IF NOT EXISTS index_error text;
 CREATE UNIQUE INDEX IF NOT EXISTS rag_local_one_active_version
     ON rag_local_versions(document_key) WHERE status = 'active';
 CREATE TABLE IF NOT EXISTS rag_local_clauses (
