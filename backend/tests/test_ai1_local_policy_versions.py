@@ -16,6 +16,20 @@ def test_clause_parser_keeps_page_ranges():
     ]
 
 
+def test_page_headers_and_page_numbers_do_not_join_a_clause():
+    pages = [
+        "Fictional Sinhala sample\nDEMO-01: First rule.\nPage 1",
+        "Fictional Sinhala sample\nDEMO-02: Second rule.\nPage 2",
+    ]
+    assert split_clauses(pages) == [
+        {"ref": "DEMO-01", "page_start": 1, "page_end": 1, "text": "First rule."},
+        {"ref": "DEMO-02", "page_start": 2, "page_end": 2, "text": "Second rule."},
+    ]
+    assert split_clauses(["Only one page\nDEMO-01: Kept."]) == [
+        {"ref": "DEMO-01", "page_start": 1, "page_end": 1, "text": "Kept."},
+    ]
+
+
 def test_versioned_policy_review_and_retrieval(client, db, ai_tables):
     path = "/api/admin/local-policy-versions"
     assert client.get(path + "/1/source").status_code == 401
