@@ -33,7 +33,7 @@ from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
-from app.core.rate_limit import login_failures, signup_requests  # noqa: E402
+from app.core.rate_limit import case_searches, login_failures, signup_requests  # noqa: E402
 from app.core.roles import UserRole  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
@@ -69,6 +69,7 @@ def _database():
 def _clean():
     login_failures.reset()
     signup_requests.reset()
+    case_searches.reset()
     with SessionLocal() as db:
         db.execute(
             text(

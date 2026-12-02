@@ -130,6 +130,8 @@ const HISTORY_TEXT: Record<string, string> = {
   "decision.create": "Decision recorded",
   "decision.update": "Decision changed",
   "solution_document.create": "Solution document created",
+  "implementation.mark_done": "Marked as done by the implementing staff",
+  "implementation.approve": "Work approved, case closed",
   "attachment.add": "Attachment added",
   "attachment.remove": "Attachment removed",
   "duplicate.decide": "Duplicate check decided",

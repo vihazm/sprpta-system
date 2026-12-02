@@ -3,7 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { NAV_ITEMS } from "@/lib/roles";
+import { NAV_ITEMS, type Role } from "@/lib/roles";
 
 const ICONS: Record<string, ReactNode> = {
   "/cp/dashboard": (
@@ -20,6 +20,12 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M14 3v5h5M12 11.5v6M9 14.5h6" />
     </>
   ),
+  "/is/cases": (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M20 20l-4.2-4.2" />
+    </>
+  ),
   "/cp/complaints": (
     <>
       <path d="M4 6h16M4 12h16M4 18h10" />
@@ -34,12 +40,12 @@ function Pending() {
   return <span hidden data-pending={pending ? "" : undefined} />;
 }
 
-/** The complainant's side navigation: Dashboard, New complaint, My complaints. */
-export function CpNav() {
+/** The side navigation of a role that uses the crimson panel (complainant, ground staff). */
+export function CrimsonNav({ role }: { role: Role }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className="flex flex-col gap-[0.35rem] max-[899px]:flex-row max-[899px]:flex-wrap">
-      {NAV_ITEMS.cp.map((item) => {
+      {NAV_ITEMS[role].map((item) => {
         if (!item.href) return null;
         const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (

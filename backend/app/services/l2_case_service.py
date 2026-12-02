@@ -6,8 +6,8 @@ Awaiting implementation, or escalates it to Level 3 with a reason. Every move is
 
 Overdue is a flag, never a status: a case is overdue when the time target of its stage has passed, counted in
 calendar days from registration without the time it spent Incomplete. Decide-by applies until the solution document
-is created (the decision alone can still change), and close-by after that. The AI suggestion and Approve (which needs the implementing staff portal) are
-not built yet, and neither is the messaging module, so the decision message (MSG-2) is not sent here.
+is created (the decision alone can still change), and close-by after that. When the ground staff mark the work
+done, the officer approves it and only then is the case Closed (MSG-3 goes out).
 """
 
 from datetime import datetime, timedelta
@@ -17,6 +17,7 @@ from uuid import uuid4
 from sqlalchemy import DateTime, and_, case, false, func, or_, select, type_coerce
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.enums import ComplaintStatus, DecisionAction, DecisionOutcome, MessageType
 from app.core.timezone import LOCAL
 from app.models import (
@@ -31,6 +32,7 @@ from app.models import (
     ComplaintTargetType,
     DuplicateCheck,
     Escalation,
+    ImplementationRecord,
     Permit,
     Person,
     RouteStand,
@@ -56,6 +58,7 @@ from app.schemas.l2_cases import (
     EscalateBody,
     EscalationOut,
     HistoryEntry,
+    ImplementationOut,
     SeverityFilter,
     SolutionDocumentBody,
     SolutionDocumentOut,
@@ -399,6 +402,7 @@ def _detail(db: Session, c: Complaint) -> CaseDetail:
     decision = db.scalar(select(CaseDecision).where(CaseDecision.complaint_id == c.id))
     document = db.scalar(select(SolutionDocument).where(SolutionDocument.complaint_id == c.id))
     escalation = db.scalar(select(Escalation).where(Escalation.complaint_id == c.id))
+    record = db.scalar(select(ImplementationRecord).where(ImplementationRecord.complaint_id == c.id))
     duty = db.scalar(select(ComplaintDutySnapshot).where(ComplaintDutySnapshot.complaint_id == c.id))
 
     return CaseDetail(
@@ -455,6 +459,15 @@ def _detail(db: Session, c: Complaint) -> CaseDetail:
             generated_at=document.generated_at,
         )
         if document
+        else None,
+        implementation=ImplementationOut(
+            done_by=_user_name(db, record.done_by_user_id),
+            done_at=record.done_at,
+            note=record.done_note,
+            approved_by=_user_name(db, record.approved_by_user_id) if record.approved_by_user_id else None,
+            approved_at=record.approved_at,
+        )
+        if record
         else None,
         escalation=EscalationOut(
             reason=escalation.reason,
@@ -549,6 +562,7 @@ def create_solution_document(
     accused = _name(db, Person, c.subject_person_id, "full_name") or c.subject_person_text
     pdf = solution_pdf.render(
         reference=c.reference_number,
+        case_url=f"{settings.web_url.rstrip('/')}/is/cases?id={c.reference_number}",
         area=_name(db, Area, c.area_id) or "",
         vehicle=_name(db, Vehicle, c.vehicle_id, "vehicle_number") or c.vehicle_number_entered or "",
         route=_name(db, RouteStand, c.route_stand_id) or "",
@@ -587,6 +601,27 @@ def create_solution_document(
         file.unlink(missing_ok=True)  # no row points at the file, so do not leave it behind
         raise
     messaging_service.send_case_message(db, c, MessageType.DECIDED, solution_text=document.solution_details)
+    return _detail(db, c)
+
+
+def approve(db: Session, officer: Principal, complaint_id: int) -> CaseDetail:
+    """Approve the work the ground staff marked as done (UC-L2-08). Only now is the case Closed.
+
+    The complainant gets the thank-you message (MSG-3) when there is a contact on record.
+    """
+    c = _find(db, officer, complaint_id, lock=True)
+    if c.status != ComplaintStatus.DONE_AWAITING_APPROVAL:
+        raise ComplaintError(409, "not_awaiting_approval", "This case has no finished work waiting for your approval.")
+    record = db.scalar(select(ImplementationRecord).where(ImplementationRecord.complaint_id == c.id))
+    if record is None:
+        raise ComplaintError(409, "not_awaiting_approval", "This case has no finished work waiting for your approval.")
+    now = datetime.now(LOCAL)
+    record.approved_by_user_id = officer.id
+    record.approved_at = now
+    c.closed_at = now
+    _move(db, officer, c, ComplaintStatus.CLOSED, "implementation.approve")
+    db.commit()
+    messaging_service.send_case_message(db, c, MessageType.CLOSED)
     return _detail(db, c)
 
 
