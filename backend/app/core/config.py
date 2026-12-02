@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     ai_embedding_model: str = "bge-m3"
     ai_embedding_dimensions: int = 1024
     ai_chat_model: str = "qwen3:4b"
+    ai_keep_alive: str = "30m"  # how long Ollama keeps the models loaded, so only the first request is slow
     ai_timeout_seconds: float = 30  # whole suggestion, embedding and writing together
     ai_min_similarity: float = 0.60  # loose on purpose; the model decides whether a clause really applies
 

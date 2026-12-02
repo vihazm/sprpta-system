@@ -40,7 +40,7 @@ def _post(path: str, payload: dict, deadline: float) -> dict:
 def embed(texts: list[str], deadline: float | None = None) -> list[list[float]]:
     data = _post(
         "/api/embed",
-        {"model": settings.ai_embedding_model, "input": texts},
+        {"model": settings.ai_embedding_model, "input": texts, "keep_alive": settings.ai_keep_alive},
         new_deadline() if deadline is None else deadline,
     )
     vectors = data.get("embeddings") if isinstance(data, dict) else None
@@ -60,6 +60,7 @@ def chat_json(messages: list[dict], schema: dict, deadline: float) -> dict:
             "model": settings.ai_chat_model,
             "stream": False,
             "think": False,
+            "keep_alive": settings.ai_keep_alive,
             "format": schema,
             "options": {"temperature": 0},
             "messages": messages,
