@@ -69,11 +69,7 @@ export function PolicyVersions() {
   });
 
   const index = () => step(async () => {
-    const review = await api(`${BASE}/${versionId}/review`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ clauses }),
-    });
+    const review = await api(`${BASE}/${versionId}/review`, { method: "PUT", body: { clauses } });
     if (!review.ok) return review.message;
     const indexed = await api(`${BASE}/${versionId}/index`, { method: "POST" });
     if (!indexed.ok) return indexed.message;
