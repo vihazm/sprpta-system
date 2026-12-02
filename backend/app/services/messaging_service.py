@@ -10,6 +10,7 @@ be sent never holds up the case.
 """
 
 import html
+import sys
 from dataclasses import dataclass
 from string import Formatter
 
@@ -119,6 +120,16 @@ def _email_html(text: str) -> str:
     )
 
 
+def _console(text: str) -> None:
+    """Print a development message. A console that cannot show Sinhala or Tamil (a Windows terminal, say) shows ?
+    for those letters instead of failing the request that sent the message."""
+    try:
+        print(text, flush=True)
+    except UnicodeEncodeError:
+        encoding = sys.stdout.encoding or "ascii"
+        print(text.encode(encoding, "replace").decode(encoding), flush=True)
+
+
 def _deliver(channel: MessageChannel, recipient: str, subject: str | None, text: str, label: str) -> str | None:
     """Send one message. Returns None when it went out, or a short reason when it did not."""
     if channel is MessageChannel.EMAIL and settings.email_configured:
@@ -132,7 +143,7 @@ def _deliver(channel: MessageChannel, recipient: str, subject: str | None, text:
         if channel is MessageChannel.EMAIL:
             print("[SPRPTA] No email was sent: SMTP_HOST and SMTP_USER are not set in backend/.env.", flush=True)
         heading = f" | {subject}" if subject else ""
-        print(f"[SPRPTA {label}] {channel.value} to {recipient}{heading}\n    {text}", flush=True)
+        _console(f"[SPRPTA {label}] {channel.value} to {recipient}{heading}\n    {text}")
         return None
     return "No SMS or email provider is connected."
 

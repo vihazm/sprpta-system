@@ -227,6 +227,11 @@ def test_readings_wait_in_memory_while_the_database_cannot_save_them(db, monkeyp
     monkeypatch.setattr(health_check_service, "save_readings", flaky_save)
     monkeypatch.setattr(health_check_service, "INTERVAL_SECONDS", 0.05)
 
+    async def web_answers_at_once() -> Reading:  # a closed port can take 2 s to refuse on Windows, longer than this test
+        return reading("web", "ok", 1)
+
+    monkeypatch.setattr(health_check_service, "check_web", web_answers_at_once)
+
     async def run_for_a_moment():
         task = asyncio.create_task(health_check_service.health_check_loop(app))
         await asyncio.sleep(1.5)
