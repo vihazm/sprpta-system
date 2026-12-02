@@ -1,5 +1,8 @@
 """Messages to complainants (MSG-1, MSG-2) and the templates Admin edits."""
 
+import io
+import sys
+
 from sqlalchemy import select
 
 from app.core.enums import MessageState, MessageType
@@ -138,3 +141,15 @@ def test_the_code_message_uses_its_template(client, db, capsys):
 def test_only_admin_may_edit_templates(client, db, lists):
     assert client.get(TEMPLATES).status_code == 403  # signed in as Level 1
     assert save(client, "registered", "sms", body="x {reference_number}").status_code == 403
+
+
+def test_a_console_that_cannot_show_sinhala_does_not_fail_the_request(monkeypatch):
+    from app.core.enums import MessageChannel
+    from app.services import messaging_service
+
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))  # a Windows console
+    sent = messaging_service._deliver(MessageChannel.SMS, "0771234567", None, "සේවය නිවැරදි කරන්න 123456", "Test")
+    sys.stdout.flush()
+    assert sent is None
+    assert b"123456" in raw.getvalue()
