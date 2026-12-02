@@ -63,6 +63,7 @@ requests==2.34.2
 rich==15.0.0
 rich-toolkit==0.20.6
 rignore==0.8.1
+segno==1.6.6
 shellingham==1.5.4
 SQLAlchemy==2.1.8
 starlette==1.10.0

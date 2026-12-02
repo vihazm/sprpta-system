@@ -130,6 +130,18 @@ def solution_document(
     return _file(path, name, "application/pdf")
 
 
+@router.post("/{complaint_id}/approve", response_model=CaseDetail)
+def approve(
+    complaint_id: ComplaintId,
+    officer: Principal = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+) -> CaseDetail:
+    try:
+        return cases.approve(db, officer, complaint_id)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+
+
 @router.post("/{complaint_id}/escalate", response_model=CaseDetail)
 def escalate(
     complaint_id: ComplaintId,

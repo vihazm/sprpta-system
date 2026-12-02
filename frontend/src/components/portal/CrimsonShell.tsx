@@ -1,18 +1,18 @@
 import { Suspense, type ReactNode } from "react";
 import { BrandTile } from "@/components/BrandTile";
-import { AuthSync } from "@/components/portal/AuthSync";
-import { LogoutButton } from "@/components/portal/LogoutButton";
-import { Skeleton } from "@/components/portal/Skeleton";
-import { ROLE_LABEL } from "@/lib/roles";
+import { ROLE_LABEL, type Role } from "@/lib/roles";
 import { requireRole } from "@/lib/session";
-import { CpNav } from "./CpNav";
+import { AuthSync } from "./AuthSync";
+import { CrimsonNav } from "./CrimsonNav";
+import { LogoutButton } from "./LogoutButton";
+import { Skeleton } from "./Skeleton";
 
 /**
- * The signed-in frame of the complainant portal: a crimson side panel with the navigation, the person's name
- * and Log out. Like the shell of the other roles it is on screen at once; only the name waits for the session,
- * which is checked with the backend on every request.
+ * The signed-in frame of the complainant portal and the ground staff portal: a crimson side panel with the
+ * navigation, the person's name and Log out. Like the shell of the other roles it is on screen at once; only the
+ * name waits for the session, which is checked with the backend on every request.
  */
-export function ComplainantShell({ children }: { children: ReactNode }) {
+export function CrimsonShell({ role, children }: { role: Role; children: ReactNode }) {
   return (
     <div className="flex min-h-dvh gap-[1.4rem] bg-page p-[1.2rem] max-[899px]:flex-col max-[899px]:gap-[1rem] max-[899px]:p-[0.8rem]">
       <AuthSync />
@@ -23,10 +23,10 @@ export function ComplainantShell({ children }: { children: ReactNode }) {
           </span>
           <span className="text-[1.05rem] font-extrabold tracking-[0.04em]">SPRPTA</span>
         </div>
-        <CpNav />
+        <CrimsonNav role={role} />
         <div className="mt-auto flex flex-col gap-[0.8rem] border-t border-white/15 px-[0.4rem] pt-[1rem] max-[899px]:mt-[0.6rem]">
           <Suspense fallback={<UserSkeleton />}>
-            <SignedInUser />
+            <SignedInUser role={role} />
           </Suspense>
           <LogoutButton />
         </div>
@@ -36,8 +36,8 @@ export function ComplainantShell({ children }: { children: ReactNode }) {
   );
 }
 
-async function SignedInUser() {
-  const user = await requireRole("cp");
+async function SignedInUser({ role }: { role: Role }) {
+  const user = await requireRole(role);
   return (
     <div className="leading-[1.3]">
       <p className="m-0 text-[0.92rem] font-bold">{user.name}</p>

@@ -143,6 +143,16 @@ class SolutionDocumentOut(BaseModel):
     generated_at: datetime
 
 
+class ImplementationOut(BaseModel):
+    """The ground staff's "Mark as done": who carried the action out, when, how, and whether it was approved."""
+
+    done_by: str
+    done_at: datetime
+    note: str
+    approved_by: str | None
+    approved_at: datetime | None
+
+
 class EscalationOut(BaseModel):
     reason: str
     escalated_by: str
@@ -188,6 +198,7 @@ class CaseDetail(BaseModel):
     history: list[HistoryEntry]
     decision: DecisionOut | None
     solution_document: SolutionDocumentOut | None
+    implementation: ImplementationOut | None
     escalation: EscalationOut | None
 
 

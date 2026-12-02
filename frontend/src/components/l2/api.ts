@@ -182,6 +182,13 @@ type CaseDetailIn = CaseRowIn & {
     generated_by: string;
     generated_at: string;
   } | null;
+  implementation: {
+    done_by: string;
+    done_at: string;
+    note: string;
+    approved_by: string | null;
+    approved_at: string | null;
+  } | null;
   escalation: { reason: string; escalated_by: string; escalated_at: string } | null;
 };
 
@@ -246,6 +253,13 @@ function toDetail(c: CaseDetailIn): CaseDetail {
       generatedBy: c.solution_document.generated_by,
       generatedAt: c.solution_document.generated_at,
     },
+    implementation: c.implementation && {
+      doneBy: c.implementation.done_by,
+      doneAt: c.implementation.done_at,
+      note: c.implementation.note,
+      approvedBy: c.implementation.approved_by,
+      approvedAt: c.implementation.approved_at,
+    },
     escalation: c.escalation && {
       reason: c.escalation.reason,
       escalatedBy: c.escalation.escalated_by,
@@ -276,6 +290,11 @@ export async function createSolutionDocument(
 ): Promise<ApiResult<CaseDetail>> {
   const body = { summary: document.summary, solution_details: document.solutionDetails };
   return mapData(await api<CaseDetailIn>(`${CASES}/${id}/solution-document`, { method: "POST", body }), toDetail);
+}
+
+/** Approve the work the ground staff marked as done. This is what closes the case. */
+export async function approveCase(id: number): Promise<ApiResult<CaseDetail>> {
+  return mapData(await api<CaseDetailIn>(`${CASES}/${id}/approve`, { method: "POST" }), toDetail);
 }
 
 export async function escalateCase(id: number, reason: string): Promise<ApiResult<CaseDetail>> {

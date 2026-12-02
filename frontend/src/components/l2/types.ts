@@ -166,5 +166,13 @@ export type CaseDetail = CaseRow & {
     generatedBy: string;
     generatedAt: string;
   } | null;
+  // The ground staff's "Mark as done", and the approval that closes the case.
+  implementation: {
+    doneBy: string;
+    doneAt: string;
+    note: string;
+    approvedBy: string | null;
+    approvedAt: string | null;
+  } | null;
   escalation: { reason: string; escalatedBy: string; escalatedAt: string } | null;
 };

@@ -16,6 +16,7 @@ from app.api.routes import (
     admin_usage_logs,
     admin_users,
     auth,
+    is_cases,
     cp_complaints,
     l1_bus_lookup,
     l1_complaints,
@@ -53,6 +54,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(is_cases.router)
 app.include_router(portal_signup.router)
 app.include_router(cp_complaints.router)
 app.include_router(admin_dashboard.router)

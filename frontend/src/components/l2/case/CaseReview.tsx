@@ -89,7 +89,7 @@ export function CaseReview({ initial, openedFrom = null }: { initial: CaseDetail
       <div className="grid grid-cols-1 gap-4 min-[1200px]:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-4 min-[1200px]:col-span-8">
           <ComplaintDetails c={c} />
-          {isDeciding(c.status) ? <DecisionStep c={c} onChange={setCase} /> : <CaseOutcome c={c} />}
+          {isDeciding(c.status) ? <DecisionStep c={c} onChange={setCase} /> : <CaseOutcome c={c} onChange={setCase} />}
         </div>
         <div className="flex min-w-0 flex-col gap-4 min-[1200px]:col-span-4">
           <EarlierCases c={c} />
