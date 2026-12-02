@@ -12,7 +12,8 @@ from app.core.config import settings
 
 
 class FailureLimiter:
-    def __init__(self) -> None:
+    def __init__(self, limit: int | None = None) -> None:
+        self._limit = limit  # how many in the window; None uses the failed-login limit from the settings
         self._failures: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
@@ -31,7 +32,7 @@ class FailureLimiter:
         now = time.monotonic()
         with self._lock:
             q = self._prune(key, now)
-            if len(q) < settings.ip_failure_limit:
+            if len(q) < (self._limit or settings.ip_failure_limit):
                 return 0
             window = settings.ip_failure_window_minutes * 60
             return max(1, int(window - (now - q[0])) + 1)
@@ -50,3 +51,5 @@ class FailureLimiter:
 login_failures = FailureLimiter()
 # Sign-up and "send a new code" requests per client IP, so the sign-up cannot be used to flood someone with codes.
 signup_requests = FailureLimiter()
+# Every case search of the ground staff, per person, so case IDs cannot be tried one after another.
+case_searches = FailureLimiter(limit=40)

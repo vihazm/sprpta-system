@@ -1,15 +1,33 @@
+"use client";
+
+import { useState } from "react";
+import { ConfirmDialog } from "@/components/dashboard/ConfirmDialog";
 import { Icon } from "@/components/dashboard/icons";
 import { Note } from "@/components/dashboard/Note";
-import { Card, CardHeading, muted } from "@/components/dashboard/ui";
-import { solutionDocumentUrl } from "../api";
+import { Card, CardHeading, PillButton, muted } from "@/components/dashboard/ui";
+import { notify } from "@/lib/notify";
+import { approveCase, solutionDocumentUrl } from "../api";
 import { ACTION_LABEL, dateTime, OUTCOME_LABEL } from "../format";
 import type { CaseDetail } from "../types";
 
 // What happened to a case that is past the decision step. Read-only. An escalated case shows the escalation and,
 // once Level 3 has decided it, Level 3's decision and solution document as well.
-export function CaseOutcome({ c }: { c: CaseDetail }) {
+export function CaseOutcome({ c, onChange }: { c: CaseDetail; onChange: (c: CaseDetail) => void }) {
   const decision = c.decision;
   const document = c.solutionDocument;
+  const work = c.implementation;
+  const [approving, setApproving] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function approve() {
+    setBusy(true);
+    const result = await approveCase(c.id);
+    setBusy(false);
+    setApproving(false);
+    if (!result.ok) return notify.error("Could not approve the case", result.message);
+    onChange(result.data);
+    notify.success("Case closed", `${c.reference} is approved and closed.`);
+  }
 
   return (
     <>
@@ -73,11 +91,42 @@ export function CaseOutcome({ c }: { c: CaseDetail }) {
           {c.status === "awaiting_implementation" && (
             <Note>Waiting for the implementing staff to carry out the solution and mark the case as done.</Note>
           )}
+          {work && (
+            <div className="rounded-[1.25rem] bg-[#f7f4f5] p-4">
+              <p className="text-[0.84rem] font-extrabold">Carried out by {work.doneBy}</p>
+              <p className={muted}>{dateTime(work.doneAt)}</p>
+              <p className="mt-1.5 whitespace-pre-line text-[0.84rem] leading-[1.55]">{work.note}</p>
+              {work.approvedAt && (
+                <p className={`mt-2 ${muted}`}>
+                  Approved by {work.approvedBy} · {dateTime(work.approvedAt)}
+                </p>
+              )}
+            </div>
+          )}
           {c.status === "done_awaiting_approval" && (
-            <Note tone="good">Marked as done by the implementing staff. Approving and closing comes with the implementing staff portal.</Note>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Note tone="good">
+                The implementing staff marked the work as done. Check it, including any photos in the case files, then
+                approve to close the case.
+              </Note>
+              <PillButton primary onClick={() => setApproving(true)}>
+                Approve and close
+              </PillButton>
+            </div>
           )}
           {c.status === "closed" && <Note>This case is closed. A closed case is never reopened.</Note>}
         </Card>
+      )}
+      {approving && (
+        <ConfirmDialog
+          title={`Approve ${c.reference}?`}
+          confirmLabel="Approve and close"
+          busy={busy}
+          onConfirm={() => void approve()}
+          onCancel={() => setApproving(false)}
+        >
+          The case becomes Closed and the complainant gets the thank-you message. A closed case is never reopened.
+        </ConfirmDialog>
       )}
     </>
   );
