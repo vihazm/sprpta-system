@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     ai_keep_alive: str = "30m"  # how long Ollama keeps the models loaded, so only the first request is slow
     ai_timeout_seconds: float = 30  # whole suggestion, embedding and writing together
     ai_min_similarity: float = 0.60  # loose on purpose; the model decides whether a clause really applies
+    # Folder with the Sinhala and English OCR language files (sin.traineddata, eng.traineddata); needed for scanned PDFs.
+    tessdata_prefix: str = ""
 
     # --- lockout and rate limiting ---
     max_failed_logins: int = 5

@@ -1,6 +1,5 @@
 """Admin workflow for versioned fictional AI1 documents in a local database."""
 import json
-import os
 import time
 from typing import Annotated
 
@@ -12,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import error, require_roles
+from app.core.config import settings
 from app.db.session import get_db
 from app.services import ai_adapter, policy_rag
 from app.services.local_policy_reader import split_clauses
@@ -67,7 +67,7 @@ def upload_draft(file: UploadFile, document_key: Annotated[Label, Form()], versi
             for page in document:
                 extracted = page.get_text()
                 if not extracted.strip() and page.get_images():
-                    tessdata = os.getenv("TESSDATA_PREFIX")
+                    tessdata = settings.tessdata_prefix
                     if not tessdata:
                         raise error(503, "ocr_unavailable", "Configure the local Sinhala OCR language files.")
                     if page.rect.width * page.rect.height > 1_000_000:
