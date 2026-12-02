@@ -1,0 +1,29 @@
+-- Local AI1 prototype. Apply only to a disposable PostgreSQL database.
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE TABLE IF NOT EXISTS rag_local_versions (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    document_key text NOT NULL,
+    version_label text NOT NULL,
+    filename text NOT NULL,
+    pdf_bytes bytea NOT NULL,
+    page_count integer NOT NULL CHECK (page_count > 0),
+    reviewed_clauses jsonb,
+    approved boolean NOT NULL DEFAULT false,
+    status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'indexed', 'active', 'retired')),
+    UNIQUE (document_key, version_label),
+    CHECK (status <> 'active' OR approved)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS rag_local_one_active_version
+    ON rag_local_versions(document_key) WHERE status = 'active';
+CREATE TABLE IF NOT EXISTS rag_local_clauses (
+    version_id bigint NOT NULL REFERENCES rag_local_versions(id),
+    position integer NOT NULL,
+    ref text NOT NULL,
+    page_start integer NOT NULL CHECK (page_start > 0),
+    page_end integer NOT NULL CHECK (page_end >= page_start),
+    clause_text text NOT NULL,
+    embedding vector(1024) NOT NULL,
+    PRIMARY KEY (version_id, position)
+);
+COMMIT;

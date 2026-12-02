@@ -80,6 +80,19 @@ createdb sprpta_db
 pg_restore --no-owner -d sprpta_db backups/sprpta-20261122-020000.dump
 ```
 
+## Local AI1 versioning prototype
+
+Use the fictional Sinhala fixture and a disposable local database with pgvector.
+Apply `backend/app/scripts/setup_ai1_local.sql` with `psql -v ON_ERROR_STOP=1 -f`.
+For scans, set `TESSDATA_PREFIX` to the folder containing the Sinhala and English OCR language files.
+
+After signing in as a development Admin, use Swagger at `/docs`, under **admin-ai1-local**.
+
+1. Upload a PDF with a document key and version label. Keep the returned version ID and review the extracted pages.
+2. Use the version's `/review` action to submit corrected clause text and page ranges. The original PDF is available at `/source`.
+3. Index the reviewed version, then activate it with `approval_confirmed=true` after confirming approval. Activating a newer version retires the preceding active version for that document key.
+4. Use `/retrieval-demo` to check clause matches and PDF page ranges for a fictional complaint.
+
 ## Development accounts
 
 `python -m app.scripts.seed` creates these only while `APP_ENV=development`. They exist so every role's landing page can be tried; they are never created in production.

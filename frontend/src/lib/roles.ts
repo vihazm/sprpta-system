@@ -94,7 +94,9 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Users", href: "/admin/users" },
     { label: "Master data", href: "/admin/master-data" },
     { label: "Message templates", href: "/admin/message-templates" },
-    { label: "Policy documents" },
+    process.env.NODE_ENV === "development"
+      ? { label: "Policy documents", href: "/admin/policies" }
+      : { label: "Policy documents" },
     { label: "Settings", href: "/admin/settings" },
     { label: "System health", href: "/admin/system-health" },
     { label: "Usage logs", href: "/admin/usage-logs" },
