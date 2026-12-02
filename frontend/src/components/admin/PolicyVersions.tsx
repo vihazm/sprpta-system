@@ -180,11 +180,16 @@ export function PolicyVersions() {
                   {" · "}{version.status}{" · "}{version.clause_count} clauses
                   {version.index_error && <span className="text-crimson-deep">{" · "}{version.index_error}</span>}
                 </span>
-                {version.status !== "retired" && (
-                  <button type="button" className="font-semibold text-crimson-deep disabled:opacity-40" disabled={busy} onClick={() => void retire(version.id)}>
-                    Retire
-                  </button>
-                )}
+                <span className="flex items-center gap-4">
+                  <a className="font-semibold text-crimson-deep" href={`${BASE}/${version.id}/source`} target="_blank" rel="noreferrer">
+                    Original PDF
+                  </a>
+                  {version.status !== "retired" && (
+                    <button type="button" className="font-semibold text-crimson-deep disabled:opacity-40" disabled={busy} onClick={() => void retire(version.id)}>
+                      Retire
+                    </button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
