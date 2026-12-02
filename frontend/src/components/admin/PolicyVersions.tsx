@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api-client";
 
 type Clause = { ref: string; page_start: number; page_end: number; text: string };
+type Version = {
+  id: number; document_key: string; version_label: string; status: string; clause_count: number; index_error: string | null;
+};
 type Stage = "start" | "drafted" | "indexed" | "active";
 const BASE = "/api/admin/local-policy-versions";
 const button = "rounded-full bg-crimson px-5 py-2 font-semibold text-white disabled:opacity-40";
@@ -20,6 +23,16 @@ export function PolicyVersions() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    void api<{ versions: Version[] }>(BASE).then((result) => {
+      if (current && result.ok) setVersions(result.data.versions);
+    });
+    return () => { current = false; };
+  }, [refresh]);
 
   async function step(work: () => Promise<string | null>) {
     setBusy(true);
@@ -73,7 +86,16 @@ export function PolicyVersions() {
     const result = await api(`${BASE}/${versionId}/activate?approval_confirmed=true`, { method: "POST" });
     if (!result.ok) return result.message;
     setStage("active");
+    setRefresh((count) => count + 1);
     setMessage("This version is active. Earlier versions of the same document are retired.");
+    return null;
+  });
+
+  const retire = (id: number) => step(async () => {
+    const result = await api(`${BASE}/${id}/retire`, { method: "POST" });
+    if (!result.ok) return result.message;
+    setRefresh((count) => count + 1);
+    setMessage("Version retired. It is no longer used for suggestions.");
     return null;
   });
 
@@ -150,6 +172,27 @@ export function PolicyVersions() {
             </li>
           ))}
         </ul>
+      )}
+      {versions.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="font-bold">Policy versions</h3>
+          <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200">
+            {versions.map((version) => (
+              <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                <span>
+                  <span className="font-semibold">{version.document_key} {version.version_label}</span>
+                  {" · "}{version.status}{" · "}{version.clause_count} clauses
+                  {version.index_error && <span className="text-crimson-deep">{" · "}{version.index_error}</span>}
+                </span>
+                {version.status !== "retired" && (
+                  <button type="button" className="font-semibold text-crimson-deep disabled:opacity-40" disabled={busy} onClick={() => void retire(version.id)}>
+                    Retire
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

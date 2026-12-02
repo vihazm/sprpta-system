@@ -93,6 +93,16 @@ def upload_draft(file: UploadFile, document_key: Annotated[Label, Form()], versi
             "pages": pages, "suggested_clauses": split_clauses(pages)}
 
 
+@router.get("")
+def list_versions(db: Database):
+    rows = db.execute(text("""
+        SELECT v.id, v.document_key, v.version_label, v.filename, v.page_count, v.status, v.index_error,
+               (SELECT count(*) FROM rag_local_clauses c WHERE c.version_id = v.id) AS clause_count
+        FROM rag_local_versions v ORDER BY v.document_key, v.id DESC
+        """)).mappings().all()
+    return {"versions": [dict(row) for row in rows]}
+
+
 @router.get("/{version_id}/source")
 def original_pdf(version_id: int, db: Database):
     version = load_version(db, version_id)
@@ -153,6 +163,16 @@ def activate_version(version_id: int, db: Database, approval_confirmed: bool = F
     db.execute(text("UPDATE rag_local_versions SET status = 'active', approved = true WHERE id = :id"), {"id": version_id})
     db.commit()
     return {"status": "active", "version_id": version_id}
+
+
+@router.post("/{version_id}/retire")
+def retire_version(version_id: int, db: Database):
+    version = load_version(db, version_id, lock=True)
+    if version["status"] == "retired":
+        raise error(409, "already_retired", "This version is already retired.")
+    db.execute(text("UPDATE rag_local_versions SET status = 'retired' WHERE id = :id"), {"id": version_id})
+    db.commit()
+    return {"status": "retired", "version_id": version_id}
 
 
 @router.post("/retrieval-demo")

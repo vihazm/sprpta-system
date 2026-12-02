@@ -77,3 +77,11 @@ def test_versioned_policy_review_and_retrieval(client, db):
     assert db.execute(text("SELECT status FROM rag_local_versions ORDER BY id")).scalars().all() == [
         "retired", "active",
     ]
+
+    listed = client.get(path).json()["versions"]
+    assert [(v["version_label"], v["status"], v["clause_count"]) for v in listed] == [
+        ("v2", "active", 2), ("v1", "retired", 2),
+    ]
+    assert client.post(f"{path}/{versions[1]}/retire").status_code == 200
+    assert client.post(f"{path}/{versions[1]}/retire").status_code == 409
+    assert client.post(path + "/retrieval-demo", json=query).json()["clauses"] == []
