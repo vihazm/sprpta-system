@@ -89,6 +89,22 @@ def db():
 
 
 @pytest.fixture
+def ai_tables(db):
+    """The local AI tables come from a setup script, not the migrations: build them for one test, drop them after."""
+    setup = Path(__file__).resolve().parents[1] / "app/scripts/setup_ai1_local.sql"
+    with db.get_bind().connect() as connection:
+        connection.execution_options(isolation_level="AUTOCOMMIT")
+        connection.exec_driver_sql(setup.read_text(encoding="utf-8-sig"))
+    yield
+    db.rollback()
+    with db.get_bind().connect() as connection:
+        connection.execution_options(isolation_level="AUTOCOMMIT")
+        connection.exec_driver_sql(
+            "DROP TABLE IF EXISTS rag_local_clauses, rag_local_versions"
+        )
+
+
+@pytest.fixture
 def client():
     return TestClient(app)
 
