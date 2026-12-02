@@ -80,18 +80,50 @@ createdb sprpta_db
 pg_restore --no-owner -d sprpta_db backups/sprpta-20261122-020000.dump
 ```
 
-## Local AI1 versioning prototype
+## Local policy documents (development prototype)
 
-Use the fictional Sinhala fixture and a disposable local database with pgvector.
-Apply `backend/app/scripts/setup_ai1_local.sql` with `psql -v ON_ERROR_STOP=1 -f`.
-For scans, set `TESSDATA_PREFIX` to the folder containing the Sinhala and English OCR language files.
+The Admin **Policy documents** page uploads a policy PDF, lets you correct its clauses, indexes them with a local AI
+model and searches them for a complaint. It runs only while `APP_ENV=development`; production never shows it. Until the
+three steps below are done on a computer, the page says what is missing instead of working.
 
-After signing in as a development Admin, use Swagger at `/docs`, under **admin-ai1-local**.
+1. **pgvector** (vector search inside PostgreSQL). On Windows there is no installer; build it with the Visual Studio C++
+   build tools from an *x64 Native Tools Command Prompt* opened as administrator:
 
-1. Upload a PDF with a document key and version label. Keep the returned version ID and review the extracted pages.
-2. Use the version's `/review` action to submit corrected clause text and page ranges. The original PDF is available at `/source`.
-3. Index the reviewed version, then activate it with `approval_confirmed=true` after confirming approval. Activating a newer version retires the preceding active version for that document key.
-4. Use `/retrieval-demo` to check clause matches and PDF page ranges for a fictional complaint.
+   ```
+   set "PGROOT=C:\Program Files\PostgreSQL\18"
+   git clone --branch v0.8.7 https://github.com/pgvector/pgvector.git
+   cd pgvector
+   nmake /F Makefile.win
+   nmake /F Makefile.win install
+   ```
+
+   On Linux or macOS install the `pgvector` package for your PostgreSQL version.
+2. **Ollama and the search model.** Install Ollama from https://ollama.com. To keep the model off a nearly full C:
+   drive, set the user environment variable `OLLAMA_MODELS` (for example `D:\OllamaModels`) before the first download.
+   Then fetch the model (about 1.2 GB; it needs about 1.5 GB of free memory while it works):
+
+   ```
+   ollama pull bge-m3
+   ```
+
+   Ollama must be running whenever the page indexes or searches; otherwise it says the AI service is unavailable.
+3. **The policy tables.** They are not part of the migrations. Apply the script once to your database
+   (with `psql`, or any SQL tool):
+
+   ```
+   psql -v ON_ERROR_STOP=1 -d sprpta_db -f backend/app/scripts/setup_ai1_local.sql
+   ```
+
+Scanned PDFs (pages with no text) also need Tesseract's Sinhala and English language files: set `TESSDATA_PREFIX`
+in `backend/.env` to the folder that holds `sin.traineddata` and `eng.traineddata`.
+
+Using it: open **Policy documents**, give a document key (the same key for every version of one policy) and a version
+label, and upload the PDF. Check and correct the suggested clauses, then **Index**. Tick the approval box and
+**Activate**; this retires the version that was active before. **Test a complaint** shows which active clauses a
+complaint matches and on which pages. The fictional fixture `backend/tests/fixtures/sample_regulations_sinhala.pdf`
+is a safe sample. Every upload, review, index, activation and retirement is written to the audit trail.
+
+The PDF library, PyMuPDF, is licensed under the AGPL.
 
 ## Development accounts
 
