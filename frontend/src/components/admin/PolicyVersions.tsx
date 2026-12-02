@@ -50,7 +50,7 @@ export function PolicyVersions() {
     setMessage(
       result.data.suggested_clauses.length === 0
         ? "No numbered clauses were found in this PDF."
-        : `${result.data.suggested_clauses.length} clauses found${result.data.ocr_applied ? " (read by OCR, check the text carefully)" : ""}. Check them, then index.`,
+        : `${result.data.suggested_clauses.length} clauses found${result.data.ocr_applied ? " (read by OCR, check the text carefully)" : ""}. Correct the text or remove wrong ones, then index.`,
     );
     return null;
   });
@@ -76,6 +76,12 @@ export function PolicyVersions() {
     setMessage("This version is active. Earlier versions of the same document are retired.");
     return null;
   });
+
+  const editable = stage === "drafted" && !busy;
+  const changeText = (position: number, text: string) =>
+    setClauses((all) => all.map((clause, i) => (i === position ? { ...clause, text } : clause)));
+  const removeClause = (position: number) => setClauses((all) => all.filter((_, i) => i !== position));
+  const canIndex = stage === "drafted" && clauses.length > 0 && clauses.every((clause) => clause.text.trim() !== "");
 
   const canUpload = file !== null && documentKey.trim() !== "" && versionLabel.trim() !== "" && stage === "start";
 
@@ -110,7 +116,7 @@ export function PolicyVersions() {
       )}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={!canUpload || busy} onClick={() => void upload()}>Upload</button>
-        <button type="button" className={button} disabled={stage !== "drafted" || clauses.length === 0 || busy} onClick={() => void index()}>Index</button>
+        <button type="button" className={button} disabled={!canIndex || busy} onClick={() => void index()}>Index</button>
         <button type="button" className={button} disabled={stage !== "indexed" || !approved || busy} onClick={() => void activate()}>Activate</button>
       </div>
       <p role={failed ? "alert" : "status"} className={failed ? "text-sm text-crimson-deep" : "text-sm text-slate-700"}>
@@ -120,10 +126,27 @@ export function PolicyVersions() {
         <ul className="divide-y divide-slate-200 rounded-2xl border border-slate-200">
           {clauses.map((clause, position) => (
             <li key={`${clause.ref}-${position}`} className="space-y-1 p-4">
-              <h3 className="font-bold">
-                {clause.ref} · {clause.page_start === clause.page_end ? `Page ${clause.page_start}` : `Pages ${clause.page_start}-${clause.page_end}`}
-              </h3>
-              <p className="text-sm text-slate-700">{clause.text}</p>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-bold">
+                  {clause.ref} · {clause.page_start === clause.page_end ? `Page ${clause.page_start}` : `Pages ${clause.page_start}-${clause.page_end}`}
+                </h3>
+                {editable && (
+                  <button type="button" className="text-sm font-semibold text-crimson-deep" onClick={() => removeClause(position)}>
+                    Remove
+                  </button>
+                )}
+              </div>
+              {editable ? (
+                <textarea
+                  aria-label={`Text of ${clause.ref}`}
+                  className={field}
+                  rows={3}
+                  value={clause.text}
+                  onChange={(event) => changeText(position, event.currentTarget.value)}
+                />
+              ) : (
+                <p className="text-sm text-slate-700">{clause.text}</p>
+              )}
             </li>
           ))}
         </ul>

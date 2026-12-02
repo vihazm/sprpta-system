@@ -21,6 +21,7 @@ def test_versioned_policy_review_and_retrieval(client, db):
     with db.get_bind().connect() as conn:
         conn.execution_options(isolation_level="AUTOCOMMIT")
         conn.exec_driver_sql(setup.read_text(encoding="utf-8-sig"))
+        conn.exec_driver_sql("TRUNCATE rag_local_clauses, rag_local_versions RESTART IDENTITY CASCADE")
 
     path = "/api/admin/local-policy-versions"
     assert client.get(path + "/1/source").status_code == 401
