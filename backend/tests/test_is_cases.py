@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import select
 
+from app.core.rate_limit import case_searches
 from app.core.enums import ComplaintStatus, MessageType
 from app.core.roles import UserRole
 from app.core.timezone import LOCAL
@@ -168,8 +169,8 @@ def test_someone_else_cannot_add_proof_and_a_bad_file_is_refused(client, db, sta
     assert bad.status_code == 415
     sign_in_as(client, "ground2@sprpta.test")
     other = client.post(f"{IS}/{case.id}/proof", files={"file": ("p.png", PNG, "image/png")})
-    assert other.status_code == 409 and other.json()["detail"]["code"] == "no_proof_now"
-    assert client.get(f"{IS}/{case.id}").json()["can_add_proof"] is False
+    assert other.status_code == 404  # a case someone else marked done is not theirs to see
+    assert client.get(f"{IS}/{case.id}").status_code == 404
 
 
 def test_the_complainants_own_files_are_never_shown_to_the_ground_staff(client, db, staff, uploads):
@@ -280,3 +281,40 @@ def test_the_solution_document_carries_a_qr_code_that_opens_the_case(client, db,
     assert seen["text"] == f"https://sprpta.example/is/cases?id={case.reference_number}"
     pdf = client.get(f"{L2}/{case.id}/solution-document")
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+
+# ---------------------------------------------------------------- not walking through other people's cases
+
+
+def test_a_case_done_by_someone_else_or_closed_by_them_cannot_be_found(client, db, staff):
+    case = to_implementation(client, db, staff)
+    sign_in_as(client, "ground@sprpta.test")
+    client.post(f"{IS}/{case.id}/done", json={"note": "Done."})
+    assert search(client, str(case.id)).status_code == 200  # their own, still visible
+    sign_in_as(client, "ground2@sprpta.test")
+    assert search(client, str(case.id)).status_code == 404
+    assert client.post(f"{IS}/{case.id}/done", json={"note": "x"}).status_code == 404
+    sign_in_as(client, "gihan@sprpta.test")
+    client.post(f"{L2}/{case.id}/approve")
+    sign_in_as(client, "ground2@sprpta.test")
+    assert search(client, str(case.id)).status_code == 404  # closed, and not theirs
+    sign_in_as(client, "ground@sprpta.test")
+    assert search(client, str(case.id)).status_code == 200
+
+
+def test_a_case_still_waiting_can_be_found_by_any_ground_staff(client, db, staff):
+    case = to_implementation(client, db, staff)
+    sign_in_as(client, "ground2@sprpta.test")
+    assert search(client, str(case.id)).status_code == 200
+
+
+def test_searches_are_limited_per_staff_member(client, db, staff):
+    case = to_implementation(client, db, staff)
+    sign_in_as(client, "ground@sprpta.test")
+    for _ in range(40):
+        assert search(client, str(case.id + 999)).status_code == 404
+    blocked = search(client, str(case.id))
+    assert blocked.status_code == 429 and blocked.json()["detail"]["code"] == "too_many_searches"
+    sign_in_as(client, "ground2@sprpta.test")  # another person is not affected
+    assert search(client, str(case.id)).status_code == 200
+    case_searches.reset()

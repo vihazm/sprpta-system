@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.enums import ComplaintStatus
+from app.core.rate_limit import case_searches
 from app.core.timezone import LOCAL
 from app.models import (
     Area,
@@ -72,11 +73,20 @@ def _case_id(text: str) -> int | None:
     return int(found.group(1)) if found else None
 
 
-def find(db: Session, text: str) -> Complaint:
+def _may_see(db: Session, c: Complaint, staff: Principal) -> bool:
+    """A case still waiting to be carried out, or one this staff member marked done. Nothing else, so case numbers
+    cannot be walked through to read other people's finished cases."""
+    if c.status == ComplaintStatus.AWAITING_IMPLEMENTATION:
+        return True
+    done_by = db.scalar(select(ImplementationRecord.done_by_user_id).where(ImplementationRecord.complaint_id == c.id))
+    return done_by == staff.id
+
+
+def find(db: Session, staff: Principal, text: str) -> Complaint:
     typed = text.strip()
     case_id = _case_id(typed)
     c = db.get(Complaint, case_id) if case_id is not None and case_id < 2**62 else None
-    if c is None or c.status not in VISIBLE or c.reference_number is None:
+    if c is None or c.status not in VISIBLE or c.reference_number is None or not _may_see(db, c, staff):
         raise _not_found()
     # A full reference that does not match the case (a wrong year, for example) is a typing mistake, not a match.
     if typed and not typed.isdigit() and typed.casefold() != c.reference_number.casefold():
@@ -84,10 +94,10 @@ def find(db: Session, text: str) -> Complaint:
     return c
 
 
-def _own(db: Session, complaint_id: int, *, lock: bool = False) -> Complaint:
+def _own(db: Session, staff: Principal, complaint_id: int, *, lock: bool = False) -> Complaint:
     query = select(Complaint).where(Complaint.id == complaint_id, Complaint.status.in_(VISIBLE))
     c = db.scalar(query.with_for_update() if lock else query)
-    if c is None:
+    if c is None or not _may_see(db, c, staff):
         raise _not_found()
     return c
 
@@ -151,11 +161,18 @@ def _out(db: Session, c: Complaint, staff: Principal) -> IsCase:
 
 
 def search(db: Session, staff: Principal, text: str) -> IsCase:
-    return _out(db, find(db, text), staff)
+    key = f"staff:{staff.id}"
+    wait = case_searches.retry_after(key)
+    if wait:
+        raise ComplaintError(
+            429, "too_many_searches", f"Too many searches. Please wait {max(1, wait // 60 + 1)} minute(s) and try again."
+        )
+    case_searches.record_failure(key)
+    return _out(db, find(db, staff, text), staff)
 
 
 def get(db: Session, staff: Principal, complaint_id: int) -> IsCase:
-    return _out(db, _own(db, complaint_id), staff)
+    return _out(db, _own(db, staff, complaint_id), staff)
 
 
 # ---------------------------------------------------------------- marking it done
@@ -175,7 +192,7 @@ def _done_moment(day: date | None, document: SolutionDocument) -> datetime:
 
 def mark_done(db: Session, staff: Principal, complaint_id: int, body: MarkDoneBody) -> IsCase:
     """Record that the action was carried out. The case then waits for the officer's approval."""
-    c = _own(db, complaint_id, lock=True)
+    c = _own(db, staff, complaint_id, lock=True)
     if c.status != ComplaintStatus.AWAITING_IMPLEMENTATION:
         raise ComplaintError(
             409, "not_pending", "This case is not waiting for implementation, so it cannot be marked as done."
@@ -213,7 +230,7 @@ def add_proof(
     db: Session, staff: Principal, complaint_id: int, *, file: BinaryIO, file_name: str, mime_type: str
 ) -> ProofFile:
     """A photo or receipt that shows the action was carried out. Only the person who marked it done, until approval."""
-    c = _own(db, complaint_id, lock=True)
+    c = _own(db, staff, complaint_id, lock=True)
     record = db.scalar(select(ImplementationRecord).where(ImplementationRecord.complaint_id == c.id))
     if (
         record is None
@@ -229,7 +246,7 @@ def add_proof(
 
 
 def open_proof(db: Session, staff: Principal, complaint_id: int, attachment_id: int) -> tuple[Path, str, str]:
-    c = _own(db, complaint_id)
+    c = _own(db, staff, complaint_id)
     a = db.scalar(
         select(ComplaintAttachment).where(
             ComplaintAttachment.id == attachment_id,

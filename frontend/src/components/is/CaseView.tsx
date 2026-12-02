@@ -1,6 +1,7 @@
 import { Icon } from "@/components/dashboard/icons";
 import { Card, Chip, eyebrow, muted } from "@/components/dashboard/ui";
 import { formatSize, isImage } from "@/components/cp/files";
+import { AddProof } from "./AddProof";
 import { proofUrl } from "./api";
 import { formatDay } from "./query";
 import type { IsCase } from "./types";
@@ -55,7 +56,7 @@ function Steps({ c }: { c: IsCase }) {
 }
 
 /** One case (UI-IS-02): what was decided, what to do, where it stands, and the proof once it is done. */
-export function CaseView({ c, onCopy }: { c: IsCase; onCopy: () => void }) {
+export function CaseView({ c, onCopy, onChange }: { c: IsCase; onCopy: () => void; onChange: () => void }) {
   return (
     <>
       <Card className="!gap-5">
@@ -142,7 +143,8 @@ export function CaseView({ c, onCopy }: { c: IsCase; onCopy: () => void }) {
               ))}
             </ul>
           )}
-          {!c.done.approved && <p className={`m-0 ${muted}`}>Waiting for the officer to approve it. There is nothing more to do here.</p>}
+          {c.canAddProof && <AddProof c={c} onAdded={onChange} />}
+          {!c.done.approved && <p className={`m-0 ${muted}`}>Waiting for the officer to approve it. You can still add photos or receipts until then.</p>}
         </Card>
       )}
     </>

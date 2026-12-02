@@ -80,6 +80,14 @@ export function CaseSearch({ initial, initialQuery, initialError }: { initial: I
     void find(id);
   }, []); // find only uses setters, so it never goes stale
 
+  async function refresh() {
+    if (!current) return;
+    const fresh = await loadCase(current.id);
+    if (!fresh.ok) return;
+    setCurrent(fresh.data);
+    setSeen((list) => list.map((c) => (c.id === fresh.data.id ? fresh.data : c)));
+  }
+
   async function done(updated: IsCase, notAttached: string[]) {
     setMarking(false);
     const fresh = await loadCase(updated.id); // again, now that its photos are attached
@@ -176,7 +184,7 @@ export function CaseSearch({ initial, initialQuery, initialError }: { initial: I
         <section className="flex min-w-0 flex-[2_1_26rem] flex-col gap-5" aria-live="polite">
           {current ? (
             <>
-              <CaseView c={current} onCopy={() => void copy()} />
+              <CaseView c={current} onCopy={() => void copy()} onChange={() => void refresh()} />
               {current.canMarkDone && (
                 <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-[1.4rem] bg-white/95 px-5 py-3.5 shadow-[0_18px_40px_-16px_rgba(60,20,30,0.35),0_0_0_1px_rgba(60,20,30,0.06)] backdrop-blur-md">
                   <p className={`m-0 max-w-[24rem] ${muted}`}>Done carrying it out? Record it here. This cannot be undone from this portal.</p>
