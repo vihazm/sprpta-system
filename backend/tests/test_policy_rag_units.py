@@ -54,3 +54,13 @@ def test_model_failures_become_one_clear_error():
     with patch("httpx.post", return_value=wrong_size):
         with pytest.raises(ai_adapter.AiUnavailable):
             ai_adapter.embed(["x"])
+
+
+def test_the_suggestion_language_is_stated_and_clause_ids_are_removed():
+    sinhala = "බස් රථයේ මාර්ග අංකය පෙන්වා තිබුණේ නැහැ."
+    answer = {"suggestion": "Check the display (C1) as per C2.", "cited": ["C1"]}
+    with patch.object(ai_adapter, "chat_json", return_value=answer) as chat:
+        assert policy_rag.write_suggestion(sinhala, CLAUSES, 0, "Staff behaviour")[0] == "Check the display as per."
+    system_prompt = chat.call_args.args[0][0]["content"]
+    assert "Sinhala script" in system_prompt and "{language}" not in system_prompt
+    assert "written in English" in policy_rag.prompt_for("The bus had no route number.")

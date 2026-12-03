@@ -133,6 +133,11 @@ backend setup, apply `backend/app/scripts/setup_ai1_local.sql` with `psql -v ON_
 The model, host and response limit come from the `AI_*` settings in `backend/app/core/config.py`.
 The first suggestion after Ollama has been idle can hit the 30 second limit while the models load; run
 `ollama run qwen3:4b` once to warm it up (the models then stay loaded for `AI_KEEP_ALIVE`, 30 minutes).
+`qwen3:4b` is fast but writes poor Sinhala. For readable Sinhala suggestions use `gemma3:12b` (an 8 GB download;
+about 10 to 15 seconds per suggestion on a 6 GB GPU): run `ollama pull gemma3:12b`, then set `AI_CHAT_MODEL=gemma3:12b`
+and `AI_TIMEOUT_SECONDS=60` in `backend/.env`. In a local comparison it also cited the right clause more often than the
+other models tried (`qwen3:4b`, `gemma3:4b`, `llama3.1:8b`, `singemma`). The suggestion is written in Sinhala when the
+complaint contains Sinhala script, otherwise in English.
 For scanned PDFs, set `TESSDATA_PREFIX` to the folder holding the Sinhala and English OCR language files.
 
 1. As Admin, open **Policy documents** and upload a PDF with a document key and version label. Check the clauses
