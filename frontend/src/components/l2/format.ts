@@ -123,6 +123,7 @@ export function fileSize(bytes: number): string {
 
 const HISTORY_TEXT: Record<string, string> = {
   "complaint.create": "Complaint entered",
+  "complaint.submit_portal": "Submitted through the complainant portal",
   "complaint.incomplete": "Saved as incomplete",
   "complaint.forward": "Forwarded to the area officer",
   "complaint.review": "Opened, now under review",
@@ -132,6 +133,8 @@ const HISTORY_TEXT: Record<string, string> = {
   "solution_document.create": "Solution document created",
   "implementation.mark_done": "Marked as done by the implementing staff",
   "implementation.approve": "Work approved, case closed",
+  "complaint.ai_suggestion": "AI suggestion requested",
+  "complaint.ai_suggestion_followed": "Answered whether the AI suggestion was followed",
   "attachment.add": "Attachment added",
   "attachment.remove": "Attachment removed",
   "duplicate.decide": "Duplicate check decided",
