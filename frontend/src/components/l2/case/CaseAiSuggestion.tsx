@@ -44,7 +44,7 @@ export function CaseAiSuggestion({
     if (!result) return;
     const response = await api(
       `/api/${role}/cases/${id}/suggestion-demo/${result.suggestion_id}/followed`,
-      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ followed: value }) },
+      { method: "PUT", body: { followed: value } },
     );
     if (response.ok) setFollowed(value);
     else setError(response.message);
