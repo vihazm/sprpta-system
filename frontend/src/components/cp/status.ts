@@ -4,7 +4,7 @@ import type { PortalComplaint } from "./types";
 
 // The four steps a complainant sees. The ten internal statuses never reach this screen.
 export const STEPS = [
-  { label: "Submitted", note: "Waiting for a Level 1 officer to check it." },
+  { label: "Submitted", note: "You sent it to SPRPTA." }, // true before and after the check (the box below says what waits)
   { label: "Received", note: "Checked and registered by SPRPTA." },
   { label: "Action in progress", note: "A decision was made and is being carried out." },
   { label: "Closed", note: "The action is done and the case is closed." },

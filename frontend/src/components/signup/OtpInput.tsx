@@ -30,6 +30,12 @@ export function OtpInput({
     onChange((previous) => previous.map((old, i) => (i === index ? digit : old)));
   }
 
+  /** Several digits arriving in one box (a phone filling in the code from the message, or very fast typing). */
+  function fill(index: number, digits: string) {
+    onChange((previous) => previous.map((old, i) => (i >= index && i - index < digits.length ? digits[i - index] : old)));
+    boxes.current[Math.min(index + digits.length, LENGTH - 1)]?.focus();
+  }
+
   return (
     <div className="flex justify-between gap-[0.55rem]" role="group" aria-label="Verification code">
       {value.map((digit, i) => (
@@ -42,12 +48,15 @@ export function OtpInput({
           disabled={disabled}
           inputMode="numeric"
           autoComplete={i === 0 ? "one-time-code" : "off"}
-          maxLength={1}
+          maxLength={LENGTH} // not 1: a code filled in from the message arrives whole in the first box
           aria-label={`Digit ${i + 1}`}
           aria-invalid={invalid}
           aria-describedby={describedBy}
           onChange={(e) => {
-            const typed = e.target.value.replace(/\D/g, "").slice(-1);
+            const digits = e.target.value.replace(/\D/g, "").slice(0, LENGTH - i);
+            // Two characters where there was one digit is typing over it; anything longer is a whole code.
+            if (digits.length > 2 || (digits.length === 2 && !digit)) return fill(i, digits);
+            const typed = digits.slice(-1);
             set(i, typed);
             if (typed && i < LENGTH - 1) boxes.current[i + 1]?.focus();
           }}

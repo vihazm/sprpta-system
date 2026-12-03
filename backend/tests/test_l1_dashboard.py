@@ -129,7 +129,9 @@ def test_entered_counts_the_officers_own_work_by_day_week_and_month(client, db, 
     assert body["day"]["entered"] == sum(1 for m in mine if m >= midnight)
     assert body["week_entered"] == sum(1 for m in mine if m >= monday)
     assert body["month_entered"] == sum(1 for m in mine if m >= first)
-    assert 1 <= body["day"]["entered"] <= 2 and body["month_entered"] >= body["week_entered"] >= body["day"]["entered"]
+    # The week can start in the previous month (on 1 to 6 December, say), so week and month are not compared.
+    assert 1 <= body["day"]["entered"] <= 2 and body["week_entered"] >= body["day"]["entered"]
+    assert body["month_entered"] >= body["day"]["entered"]
 
 
 def test_still_open_counts_only_todays_entries_that_have_not_left_level_one(client, db, world):
