@@ -12,6 +12,7 @@ from app.core.timezone import LOCAL
 from app.models import (
     Area,
     AuditLog,
+    CaseDecision,
     Complaint,
     ComplaintAttachment,
     ComplaintCategory,
@@ -127,18 +128,63 @@ def test_an_officer_sees_only_routed_cases_of_their_own_area(client, db, area):
     assert client.get(f"{URL}/{draft.id}").status_code == 404
 
 
-def test_same_area_cases_assigned_to_another_officer_are_hidden(client, db, area):
-    previous = make_user(
-        db, "previous@sprpta.test", UserRole.L2, area_id=area.galle.id, is_active=False,
-    )
-    other = forwarded(db, area, age=timedelta(hours=2), assigned_l2_user_id=previous.id)
-    mine = forwarded(db, area)
-    assert [row["id"] for row in client.get(URL).json()["items"]] == [mine.id]
-    assert client.get(f"{URL}/{mine.id}").json()["earlier"] == []
-    assert client.get(f"{URL}/{other.id}").status_code == 404
-    with patch("app.api.routes.l2_cases.policy_rag.request_suggestion") as generate:
-        assert client.post(f"{URL}/{other.id}/suggestion-demo").status_code == 404
-        generate.assert_not_called()
+def replace_officer(client, db, s: Setup):
+    """Galle's officer leaves and a new one takes over the area (signed in afterwards)."""
+    s.officer.is_active = False
+    db.commit()
+    s.successor = make_user(db, "nadeesha@sprpta.test", UserRole.L2, area_id=s.galle.id, full_name="Nadeesha Perera")
+    client.post("/api/auth/logout")
+    sign_in(client, "nadeesha@sprpta.test")
+
+
+def test_a_replacement_officer_takes_over_the_predecessors_cases(client, db, area):
+    open_case = forwarded(db, area, age=timedelta(hours=3))
+    in_progress = forwarded(db, area, age=timedelta(hours=2))
+    assert client.post(f"{URL}/{in_progress.id}/review").status_code == 200
+    assert decide(client, in_progress.id).status_code == 200  # the predecessor's draft decision
+    other_area = forwarded(db, area, area=area.matara, vehicle=area.other_bus)
+
+    replace_officer(client, db, area)
+
+    page = client.get(URL).json()
+    assert sorted(row["id"] for row in page["items"]) == sorted([open_case.id, in_progress.id])
+    assert client.get(f"{URL}/{other_area.id}").status_code == 404  # still only their own area
+    assert client.get("/api/l2/dashboard").status_code == 200
+    detail = client.get(f"{URL}/{in_progress.id}").json()
+    assert detail["decision"]["action"] == "suspension"
+    assert [row["id"] for row in detail["earlier"]] == [open_case.id]
+
+    # They carry on where the predecessor stopped, and the record shows who did what.
+    assert decide(client, in_progress.id, action="warning", reasoning="Changed after a fresh review.").status_code == 200
+    db.expire_all()
+    decision = db.scalar(select(CaseDecision).where(CaseDecision.complaint_id == in_progress.id))
+    assert decision.decided_by_user_id == area.successor.id
+    assert db.get(Complaint, in_progress.id).assigned_l2_user_id == area.officer.id  # forwarded-to stays as history
+    body = {"summary": "Reckless overtaking.", "solution_details": "Warn the driver."}
+    assert client.post(f"{URL}/{in_progress.id}/solution-document", json=body).status_code == 201
+
+
+def test_a_replacement_officer_can_ask_for_suggestions_on_inherited_cases(client, db, area):
+    case = forwarded(db, area)
+    replace_officer(client, db, area)
+    answer = {"status": "no_relevant_clause", "suggestion_id": 1, "suggestion": None, "citations": []}
+    with patch("app.api.routes.l2_cases.policy_rag.request_suggestion", return_value=answer) as generate:
+        assert client.post(f"{URL}/{case.id}/suggestion-demo").status_code == 200
+    assert generate.call_args.args[1] == area.successor.id
+
+
+def test_level_one_sees_the_areas_current_officer(client, db, area):
+    from app.services import complaint_intake_service, complaint_list_service
+
+    case = forwarded(db, area)
+    assert complaint_list_service.find_by_reference(db, case.reference_number).forwarded_to == "Gihan Samaraweera"
+    replace_officer(client, db, area)
+    assert complaint_list_service.find_by_reference(db, case.reference_number).forwarded_to == "Nadeesha Perera"
+    assert complaint_intake_service._out(db, case).assigned_l2_name == "Nadeesha Perera"
+    area.successor.is_active = False  # no officer in the area for now
+    db.commit()
+    assert complaint_list_service.find_by_reference(db, case.reference_number).forwarded_to is None
+    assert complaint_intake_service._out(db, case).assigned_l2_name is None
 
 
 def _active_policy(db, clause_text):

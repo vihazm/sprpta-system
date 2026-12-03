@@ -85,9 +85,17 @@ def _duty_out(s: ComplaintDutySnapshot | None) -> DutySnapshotOut | None:
     )
 
 
+def area_officer(db: Session, area_id: int | None) -> User | None:
+    """The area's active Level 2 officer (at most one). Cases belong to the area, so this is who has them now."""
+    if area_id is None:
+        return None
+    return db.scalar(select(User).where(User.role == UserRole.L2, User.is_active, User.area_id == area_id))
+
+
 def _out(db: Session, complaint: Complaint) -> ComplaintOut:
     vehicle = db.get(Vehicle, complaint.vehicle_id) if complaint.vehicle_id else None
-    officer = db.get(User, complaint.assigned_l2_user_id) if complaint.assigned_l2_user_id else None
+    # Once forwarded, show who has the case now (a replacement officer takes over the predecessor's cases).
+    officer = area_officer(db, complaint.area_id) if complaint.assigned_l2_user_id else None
     area = db.get(Area, complaint.area_id) if complaint.area_id else None
     person = db.get(Person, complaint.subject_person_id) if complaint.subject_person_id else None
     earlier = db.get(Complaint, complaint.duplicate_of_complaint_id) if complaint.duplicate_of_complaint_id else None
@@ -472,7 +480,7 @@ def forward(db: Session, principal: Principal, complaint_id: int) -> ComplaintOu
             409, "duplicate_undecided", "Choose for every close possible duplicate whether it is a duplicate, related or not."
         )
 
-    officer = db.scalar(select(User).where(User.role == UserRole.L2, User.is_active, User.area_id == complaint.area_id))
+    officer = area_officer(db, complaint.area_id)
     if officer is None:
         raise ComplaintError(409, "no_officer", "There is no active Level 2 officer for this area yet.")
 

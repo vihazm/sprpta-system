@@ -10,6 +10,8 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.services import ai_adapter
+from app.services.pii import strip_pii
 
 CLAUSE_LIMIT = 3
 

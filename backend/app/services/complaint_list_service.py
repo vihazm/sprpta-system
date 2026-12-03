@@ -10,6 +10,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.enums import ComplaintStatus
+from app.core.roles import UserRole
 from app.core.timezone import LOCAL
 from app.models import (
     Area,
@@ -173,7 +174,16 @@ def find_by_reference(db: Session, reference: str) -> ReferenceHit | None:
     row = db.execute(
         select(Complaint, Area.name, User.full_name)
         .outerjoin(Area, Area.id == Complaint.area_id)
-        .outerjoin(User, User.id == Complaint.assigned_l2_user_id)
+        # Once forwarded, the case is with the area's current Level 2 officer (not necessarily the one it went to).
+        .outerjoin(
+            User,
+            and_(
+                Complaint.assigned_l2_user_id.is_not(None),
+                User.area_id == Complaint.area_id,
+                User.role == UserRole.L2,
+                User.is_active,
+            ),
+        )
         .where(func.upper(Complaint.reference_number) == reference.strip().upper())
     ).one_or_none()
     if row is None:
