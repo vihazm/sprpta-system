@@ -102,3 +102,45 @@ def test_version_ids_out_of_range_are_refused(client, db, ai_tables):
     signed_in_admin(db, client)
     assert client.get(f"{PATH}/0/source").status_code == 422
     assert client.get(f"{PATH}/99999999999999999999/source").status_code == 422
+
+
+def pdf_with_pages(count):
+    import pymupdf
+
+    with pymupdf.open() as document:
+        for number in range(count):
+            document.new_page().insert_text((72, 72), f"DEMO-{number + 1:02d}: Rule number {number + 1}.")
+        return document.tobytes()
+
+
+def test_a_policy_may_have_up_to_35_pages(client, db, ai_tables):
+    signed_in_admin(db, client)
+    for count, expected in ((35, 201), (36, 422)):
+        response = client.post(PATH, data={"document_key": f"pages-{count}", "version_label": "v1"},
+                               files={"file": ("policy.pdf", pdf_with_pages(count), "application/pdf")})
+        assert response.status_code == expected, response.text
+    assert "35" in response.json()["detail"]["message"]
+
+
+def test_a_version_can_be_renamed_in_any_status(client, db, ai_tables, monkeypatch):
+    monkeypatch.setattr(ai_adapter, "embed", fake_embed)
+    signed_in_admin(db, client)
+    first = upload(client, "v1")["version_id"]
+    second = upload(client, "v2")["version_id"]
+    clauses = [{"ref": "DEMO-01", "page_start": 1, "page_end": 1, "text": "First rule."}]
+    client.put(f"{PATH}/{first}/review", json={"clauses": clauses})
+    client.post(f"{PATH}/{first}/index")
+    assert client.post(f"{PATH}/{first}/activate?approval_confirmed=true").status_code == 200
+
+    renamed = client.put(f"{PATH}/{first}/rename", json={"document_key": "fare-rules", "version_label": " 2026 "})
+    assert renamed.status_code == 200 and renamed.json()["version_label"] == "2026"
+    listed = {v["id"]: v for v in client.get(PATH).json()["versions"]}
+    assert (listed[first]["document_key"], listed[first]["status"]) == ("fare-rules", "active")
+    # A draft can take the name of nothing else, and a second active version per document is still impossible.
+    assert client.put(f"{PATH}/{second}/rename", json={"document_key": "fare-rules", "version_label": "2026"}).status_code == 409
+    assert client.put(f"{PATH}/{second}/rename", json={"document_key": "fare-rules", "version_label": "2027"}).status_code == 200
+    assert client.put(f"{PATH}/{second}/rename", json={"document_key": " ", "version_label": "x"}).status_code == 422
+    assert client.put(f"{PATH}/99999/rename", json={"document_key": "a", "version_label": "b"}).status_code == 404
+    row = db.scalars(select(AuditLog).where(AuditLog.action == "policy_version.rename")
+                     .where(AuditLog.entity_id == first)).one()
+    assert row.details["old_document_key"] == "audit-test" and row.details["document_key"] == "fare-rules"

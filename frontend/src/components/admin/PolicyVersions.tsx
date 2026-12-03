@@ -52,6 +52,9 @@ export function PolicyVersions() {
   const [refresh, setRefresh] = useState(0);
   const [complaint, setComplaint] = useState("");
   const [matches, setMatches] = useState<Match[] | null>(null);
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const [newKey, setNewKey] = useState("");
+  const [newLabel, setNewLabel] = useState("");
 
   useEffect(() => {
     let current = true;
@@ -141,6 +144,25 @@ export function PolicyVersions() {
       return null;
     });
 
+  const startRename = (version: Version) => {
+    setRenaming(version.id);
+    setNewKey(version.document_key);
+    setNewLabel(version.version_label);
+  };
+
+  const rename = (version: Version) =>
+    step(async () => {
+      const result = await api(`${BASE}/${version.id}/rename`, {
+        method: "PUT",
+        body: { document_key: newKey.trim(), version_label: newLabel.trim() },
+      });
+      if (!result.ok) return problem(result);
+      setRenaming(null);
+      setRefresh((count) => count + 1);
+      notify.success("Version renamed", `${newKey.trim()} ${newLabel.trim()}`);
+      return null;
+    });
+
   const search = () =>
     step(async () => {
       const result = await api<{ clauses: Match[] }>(`${BASE}/retrieval-demo`, {
@@ -227,7 +249,7 @@ export function PolicyVersions() {
             />
           </Field>
         </div>
-        <Field label="PDF file (up to 5 MB and 20 pages)" htmlFor="policy-file">
+        <Field label="PDF file (up to 5 MB and 35 pages)" htmlFor="policy-file">
           <input
             key={fileKey}
             id="policy-file"
@@ -339,6 +361,34 @@ export function PolicyVersions() {
           <ul className="flex flex-col divide-y divide-[#efe9ea]">
             {versions.map((version) => (
               <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-[0.81rem]">
+                {renaming === version.id ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <input
+                      aria-label="New document key"
+                      className={inputClass}
+                      maxLength={100}
+                      value={newKey}
+                      onChange={(e) => setNewKey(e.currentTarget.value)}
+                    />
+                    <input
+                      aria-label="New version label"
+                      className={inputClass}
+                      maxLength={100}
+                      value={newLabel}
+                      onChange={(e) => setNewLabel(e.currentTarget.value)}
+                    />
+                    <PillButton
+                      primary
+                      disabled={busy || newKey.trim() === "" || newLabel.trim() === ""}
+                      onClick={() => void rename(version)}
+                    >
+                      Save
+                    </PillButton>
+                    <PillButton disabled={busy} onClick={() => setRenaming(null)}>
+                      Cancel
+                    </PillButton>
+                  </span>
+                ) : (
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-bold">
                     {version.document_key} {version.version_label}
@@ -347,7 +397,13 @@ export function PolicyVersions() {
                   <span className={muted}>{plural(version.clause_count, "clause")}</span>
                   {version.index_error && <span className="font-bold text-error">Indexing failed: {version.index_error}</span>}
                 </span>
+                )}
                 <span className="flex items-center gap-2">
+                  {renaming !== version.id && (
+                    <PillButton disabled={busy} onClick={() => startRename(version)}>
+                      Rename
+                    </PillButton>
+                  )}
                   <a
                     className="focus-ring font-bold text-crimson hover:underline"
                     href={`${BASE}/${version.id}/source`}
