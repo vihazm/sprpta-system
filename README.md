@@ -125,6 +125,35 @@ is a safe sample. Every upload, review, index, activation and retirement is writ
 
 The PDF library, PyMuPDF, is licensed under the AGPL.
 
+## AI policy suggestions (development only)
+
+Use `APP_ENV=development` and a disposable local PostgreSQL database with pgvector installed. After the usual
+backend setup, apply `backend/app/scripts/setup_ai1_local.sql` with `psql -v ON_ERROR_STOP=1 -f` (it also adds the
+`ai_suggestions` tables, so run it after `alembic upgrade head`). Start Ollama with `bge-m3` and `qwen3:4b`.
+The model, host and response limit come from the `AI_*` settings in `backend/app/core/config.py`.
+The first suggestion after Ollama has been idle can hit the 30 second limit while the models load; run
+`ollama run qwen3:4b` once to warm it up (the models then stay loaded for `AI_KEEP_ALIVE`, 30 minutes).
+`qwen3:4b` is fast but writes poor Sinhala. For readable Sinhala suggestions use `gemma3:12b` (an 8 GB download;
+about 10 to 15 seconds per suggestion on a 6 GB GPU): run `ollama pull gemma3:12b`, then set `AI_CHAT_MODEL=gemma3:12b`
+and `AI_TIMEOUT_SECONDS=60` in `backend/.env`. In a local comparison it also cited the right clause more often than the
+other models tried (`qwen3:4b`, `gemma3:4b`, `llama3.1:8b`, `singemma`). The suggestion is written in Sinhala when the
+complaint contains Sinhala script, otherwise in English.
+For scanned PDFs, set `TESSDATA_PREFIX` to the folder holding the Sinhala and English OCR language files.
+
+1. As Admin, open **Policy documents** and upload a PDF with a document key and version label. Check the clauses
+   found, press **Index**, confirm approval and press **Activate**. Activating a newer version retires the earlier
+   active version of the same document key. The same steps are available in Swagger under **admin-ai1-local**.
+2. A Level 2 officer opens an assigned case and selects **Request suggestion**. A Level 3 officer can do the same
+   for an escalated case under **AI suggestion**.
+3. Only active versions are searched. Personal identifiers (phone, NIC, e-mail, vehicle numbers) are removed from
+   the complaint text before it reaches a model. Every request is stored in `ai_suggestions`.
+
+To check how well the similarity threshold separates relevant from unrelated complaints, run
+`python -m app.scripts.evaluate_rag` from `backend` (needs Ollama only) and add your own fictional clauses to it.
+
+Run the focused checks from `backend` with `python -m pytest -q tests/test_policy_rag_units.py` (no database needed),
+and `tests/test_l2_cases.py` plus `tests/test_ai1_local_policy_versions.py` against a disposable test database.
+
 ## Development accounts
 
 `python -m app.scripts.seed` creates these only while `APP_ENV=development`. They exist so every role's landing page can be tried; they are never created in production.

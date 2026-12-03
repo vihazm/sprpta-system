@@ -146,6 +146,10 @@ def _area_id(officer: Principal) -> int:
 
 
 def _in_area(officer: Principal) -> list:
+    """Cases belong to the area, not to a person: a replacement officer carries on with the predecessor's cases.
+
+    `assigned_l2_user_id` only records who a case was forwarded to; each action records who took it.
+    """
     return [Complaint.area_id == _area_id(officer), Complaint.status.in_(ROUTED)]
 
 

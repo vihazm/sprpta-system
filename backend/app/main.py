@@ -76,6 +76,7 @@ app.include_router(l2_cases.router)
 app.include_router(l2_recommendations.router)
 if settings.is_development:
     app.include_router(admin_local_policy_versions.router)
+    app.include_router(l2_cases.l3_suggestion_router)
 
 
 @app.get("/health")

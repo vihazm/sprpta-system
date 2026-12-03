@@ -28,4 +28,25 @@ CREATE TABLE IF NOT EXISTS rag_local_clauses (
     embedding vector(1024) NOT NULL,
     PRIMARY KEY (version_id, position)
 );
+CREATE TABLE IF NOT EXISTS ai_suggestions (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    complaint_id bigint NOT NULL REFERENCES complaints(id),
+    requested_by bigint NOT NULL REFERENCES users(id),
+    status text NOT NULL CHECK (status IN ('succeeded', 'no_relevant_clause')),
+    request_text text NOT NULL,
+    suggestion_text text,
+    embedding_model text NOT NULL,
+    chat_model text NOT NULL,
+    followed boolean,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS ai_suggestion_clauses (
+    suggestion_id bigint NOT NULL REFERENCES ai_suggestions(id),
+    version_id bigint NOT NULL,
+    position integer NOT NULL,
+    similarity double precision NOT NULL,
+    cited boolean NOT NULL,
+    PRIMARY KEY (suggestion_id, version_id, position),
+    FOREIGN KEY (version_id, position) REFERENCES rag_local_clauses(version_id, position)
+);
 COMMIT;
