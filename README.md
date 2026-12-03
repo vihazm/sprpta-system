@@ -125,6 +125,25 @@ is a safe sample. Every upload, review, index, activation and retirement is writ
 
 The PDF library, PyMuPDF, is licensed under the AGPL.
 
+## AI policy suggestions (development only)
+
+Use `APP_ENV=development` and a disposable local PostgreSQL database with pgvector installed. After the usual
+backend setup, apply `backend/app/scripts/setup_ai1_local.sql` with `psql -v ON_ERROR_STOP=1 -f` (it also adds the
+`ai_suggestions` tables, so run it after `alembic upgrade head`). Start Ollama with `bge-m3` and `qwen3:4b`.
+The model, host and response limit come from the `AI_*` settings in `backend/app/core/config.py`.
+For scanned PDFs, set `TESSDATA_PREFIX` to the folder holding the Sinhala and English OCR language files.
+
+1. As Admin, open **Policy documents** and upload a PDF with a document key and version label. Check the clauses
+   found, press **Index**, confirm approval and press **Activate**. Activating a newer version retires the earlier
+   active version of the same document key. The same steps are available in Swagger under **admin-ai1-local**.
+2. A Level 2 officer opens an assigned case and selects **Request suggestion**. A Level 3 officer can do the same
+   for an escalated case under **AI suggestion**.
+3. Only active versions are searched. Personal identifiers (phone, NIC, e-mail, vehicle numbers) are removed from
+   the complaint text before it reaches a model. Every request is stored in `ai_suggestions`.
+
+Run the focused checks from `backend` with `python -m pytest -q tests/test_policy_rag_units.py` (no database needed),
+and `tests/test_l2_cases.py` plus `tests/test_ai1_local_policy_versions.py` against a disposable test database.
+
 ## Development accounts
 
 `python -m app.scripts.seed` creates these only while `APP_ENV=development`. They exist so every role's landing page can be tried; they are never created in production.

@@ -83,6 +83,9 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Dashboard", href: "/l3/dashboard" },
     { label: "Statistics" },
     { label: "Escalated cases" },
+    ...(process.env.NODE_ENV === "development"
+      ? [{ label: "AI suggestion demo", href: "/l3/suggestion-demo" }]
+      : []),
     { label: "Recommendations" },
     { label: "Reports" },
     { label: "Audit trail" },

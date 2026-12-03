@@ -1,0 +1,54 @@
+"""Checks for the AI pieces that need neither a database nor a running model."""
+
+from unittest.mock import patch
+
+import httpx
+import pytest
+
+from app.services import ai_adapter, policy_rag
+from app.services.pii import strip_pii
+
+CLAUSES = [
+    {"ref": "DEMO-01", "clause_text": "Issue a ticket after taking the fare."},
+    {"ref": "DEMO-02", "clause_text": "Display the route number."},
+]
+
+
+def test_personal_identifiers_are_removed():
+    text = "Call 0771234567 or +94 77 123 4567 or mail kamala@example.com. NIC 912345678V, bus NB-1234."
+    cleaned = strip_pii(text)
+    assert cleaned == "Call [phone] or [phone] or mail [email]. NIC [id number], bus [vehicle number]."
+    assert strip_pii("The conductor was rude at 6 pm on route 138.") == "The conductor was rude at 6 pm on route 138."
+
+
+def test_the_model_can_only_cite_clauses_that_were_retrieved():
+    answer = {"suggestion": " Check the ticket. ", "cited": ["C1"]}
+    with patch.object(ai_adapter, "chat_json", return_value=answer) as chat:
+        assert policy_rag.write_suggestion("complaint", CLAUSES, 0) == ("Check the ticket.", [0])
+    assert chat.call_args.args[1]["properties"]["cited"]["items"] == {"enum": ["C1", "C2"]}
+    assert "DEMO-02" in chat.call_args.args[0][1]["content"]
+
+    with patch.object(ai_adapter, "chat_json", return_value={"suggestion": "x", "cited": ["C3"]}):
+        with pytest.raises(ai_adapter.AiUnavailable):
+            policy_rag.write_suggestion("complaint", CLAUSES, 0)
+
+
+def test_an_empty_citation_list_means_no_clause_applies():
+    with patch.object(ai_adapter, "chat_json", return_value={"suggestion": "Maybe.", "cited": []}):
+        assert policy_rag.write_suggestion("complaint", CLAUSES, 0) == ("", [])
+
+
+def test_model_failures_become_one_clear_error():
+    with patch("httpx.post", side_effect=httpx.ConnectError("down")):
+        with pytest.raises(ai_adapter.AiUnavailable):
+            ai_adapter.embed(["x"])
+    with patch("httpx.post", side_effect=httpx.ReadTimeout("slow")):
+        with pytest.raises(ai_adapter.AiTimeout):
+            ai_adapter.embed(["x"])
+    with pytest.raises(ai_adapter.AiTimeout):
+        ai_adapter.embed(["x"], deadline=0)  # the response limit was already used up
+
+    wrong_size = httpx.Response(200, json={"embeddings": [[0.1, 0.2]]}, request=httpx.Request("POST", "http://x"))
+    with patch("httpx.post", return_value=wrong_size):
+        with pytest.raises(ai_adapter.AiUnavailable):
+            ai_adapter.embed(["x"])

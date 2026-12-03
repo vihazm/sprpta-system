@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta
 from itertools import count
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core.config import settings
 from app.core.enums import ComplaintStatus, PersonType, PlaceKind, RecommendationType, VehicleType
@@ -124,6 +126,104 @@ def test_an_officer_sees_only_routed_cases_of_their_own_area(client, db, area):
     assert page["counts"]["forwarded"] == 1 and page["counts"]["all"] == 1
     assert client.get(f"{URL}/{other.id}").status_code == 404
     assert client.get(f"{URL}/{draft.id}").status_code == 404
+
+
+def test_same_area_cases_assigned_to_another_officer_are_hidden(client, db, area):
+    previous = make_user(
+        db, "previous@sprpta.test", UserRole.L2, area_id=area.galle.id, is_active=False,
+    )
+    other = forwarded(db, area, age=timedelta(hours=2), assigned_l2_user_id=previous.id)
+    mine = forwarded(db, area)
+    assert [row["id"] for row in client.get(URL).json()["items"]] == [mine.id]
+    assert client.get(f"{URL}/{mine.id}").json()["earlier"] == []
+    assert client.get(f"{URL}/{other.id}").status_code == 404
+    with patch("app.api.routes.l2_cases.policy_rag.request_suggestion") as generate:
+        assert client.post(f"{URL}/{other.id}/suggestion-demo").status_code == 404
+        generate.assert_not_called()
+
+
+def _active_policy(db, clause_text):
+    """One active, approved policy version with a single clause whose embedding is the unit vector e1."""
+    setup = Path(__file__).resolve().parents[1] / "app/scripts/setup_ai1_local.sql"
+    with db.get_bind().connect() as connection:
+        connection.execution_options(isolation_level="AUTOCOMMIT")
+        connection.exec_driver_sql(setup.read_text(encoding="utf-8-sig"))
+    version_id = db.execute(text("""
+        INSERT INTO rag_local_versions (document_key, version_label, filename, pdf_bytes, page_count, approved, status)
+        VALUES ('fictional-route', 'v1', 'policy.pdf', 'x', 3, true, 'active') RETURNING id
+        """)).scalar_one()
+    db.execute(text("""
+        INSERT INTO rag_local_clauses (version_id, position, ref, page_start, page_end, clause_text, embedding)
+        VALUES (:id, 1, 'DEMO-02', 2, 3, :text, CAST(:vector AS vector))
+        """), {"id": version_id, "text": clause_text, "vector": str([1.0] + [0.0] * 1023)})
+    db.commit()
+
+
+def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, area):
+    clause_text = "The operator should display the route number."
+    _active_policy(db, clause_text)
+    complaint = forwarded(db, area, description="The bus did not show its service number. Call 0771234567.")
+    assert sign_in(client, area.officer.login).status_code == 200
+    sent = {}
+
+    def fake_chat(messages, schema, deadline):
+        sent["prompt"] = messages[-1]["content"]
+        return {"suggestion": "Check whether the route number was displayed.", "cited": ["C1"]}
+
+    with patch("app.services.ai_adapter.embed", return_value=[[1.0] + [0.0] * 1023]),             patch("app.services.ai_adapter.chat_json", side_effect=fake_chat):
+        response = client.post(f"{URL}/{complaint.id}/suggestion-demo")
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["status"] == "succeeded"
+    assert result["citations"] == [{
+        "ref": "DEMO-02", "document_key": "fictional-route", "version_label": "v1",
+        "page_start": 2, "page_end": 3, "text": clause_text,
+    }]
+    assert "0771234567" not in sent["prompt"] and "[phone]" in sent["prompt"]
+    saved = db.execute(text("SELECT status, request_text FROM ai_suggestions")).one()
+    assert saved.status == "succeeded" and "0771234567" not in saved.request_text
+    assert db.execute(text("SELECT count(*) FROM ai_suggestion_clauses WHERE cited")).scalar_one() == 1
+    outcome = db.scalar(select(AuditLog).where(AuditLog.action == "complaint.ai_suggestion"))
+    assert outcome.complaint_id == complaint.id and outcome.actor_user_id == area.officer.id
+
+    l3_path = f"/api/l3/cases/{complaint.id}/suggestion-demo"
+    assert client.post(l3_path).status_code == 403
+    chairman = make_user(db, "rag-chairman@sprpta.test", UserRole.L3)
+    assert sign_in(client, chairman.login).status_code == 200
+    assert client.post(l3_path).status_code == 404
+    assert sign_in(client, area.officer.login).status_code == 200
+    escalated = client.post(f"{URL}/{complaint.id}/escalate", json={"reason": "Refer for further review."})
+    assert escalated.status_code == 200, escalated.text
+    assert sign_in(client, chairman.login).status_code == 200
+    with patch("app.services.ai_adapter.embed", return_value=[[1.0] + [0.0] * 1023]),             patch("app.services.ai_adapter.chat_json", side_effect=fake_chat):
+        l3_result = client.post(l3_path)
+    assert l3_result.status_code == 200, l3_result.text
+    assert l3_result.json()["citations"] == result["citations"]
+
+
+def test_no_relevant_clause_and_ai_failures_are_reported_plainly(client, db, area):
+    from app.services.ai_adapter import AiTimeout, AiUnavailable
+
+    _active_policy(db, "The operator should display the route number.")
+    complaint = forwarded(db, area, description="I left my umbrella behind.")
+    assert sign_in(client, area.officer.login).status_code == 200
+    path = f"{URL}/{complaint.id}/suggestion-demo"
+
+    with patch("app.services.ai_adapter.embed", return_value=[[0.0, 1.0] + [0.0] * 1022]):
+        unrelated = client.post(path)  # similarity 0 is under the threshold: the model is never asked
+    assert unrelated.status_code == 200 and unrelated.json()["status"] == "no_relevant_clause"
+    assert unrelated.json()["suggestion"] is None and unrelated.json()["citations"] == []
+
+    with patch("app.services.ai_adapter.embed", return_value=[[1.0] + [0.0] * 1023]),             patch("app.services.ai_adapter.chat_json", return_value={"suggestion": "", "cited": []}):
+        declined = client.post(path)  # the clause was close but the model judged it not to apply
+    assert declined.json()["status"] == "no_relevant_clause"
+
+    with patch("app.services.ai_adapter.embed", side_effect=AiUnavailable("down")):
+        assert client.post(path).status_code == 503
+    with patch("app.services.ai_adapter.embed", side_effect=AiTimeout("slow")):
+        assert client.post(path).status_code == 504
+    with patch("app.services.ai_adapter.embed", return_value=[[1.0] + [0.0] * 1023]),             patch("app.services.ai_adapter.chat_json", return_value={"suggestion": "x", "cited": ["C9"]}):
+        assert client.post(path).status_code == 503  # a citation that was never retrieved is rejected
 
 
 # ---------------------------------------------------------------- the list

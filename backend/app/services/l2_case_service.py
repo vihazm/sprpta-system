@@ -145,13 +145,17 @@ def _area_id(officer: Principal) -> int:
     return officer.area_id
 
 
-def _in_area(officer: Principal) -> list:
-    return [Complaint.area_id == _area_id(officer), Complaint.status.in_(ROUTED)]
+def _assigned_cases(officer: Principal) -> list:
+    return [
+        Complaint.area_id == _area_id(officer),
+        Complaint.assigned_l2_user_id == officer.id,
+        Complaint.status.in_(ROUTED),
+    ]
 
 
 def _find(db: Session, officer: Principal, complaint_id: int, *, lock: bool = False) -> Complaint:
-    """The case, if it belongs to the officer's area. Any other case is reported as missing."""
-    query = select(Complaint).where(Complaint.id == complaint_id, *_in_area(officer))
+    """Find a routed case assigned to this officer."""
+    query = select(Complaint).where(Complaint.id == complaint_id, *_assigned_cases(officer))
     complaint = db.scalar(query.with_for_update() if lock else query)
     if complaint is None:
         raise ComplaintError(404, "not_found", "That case does not exist in your area.")
@@ -223,7 +227,7 @@ def list_cases(
     sort: CaseSort,
     page: int,
 ) -> CasePage:
-    base = _in_area(officer)
+    base = _assigned_cases(officer)
     if severity:
         base.append(Severity.rank == SEVERITY_RANKS[severity])
     term = search.strip()
@@ -248,7 +252,7 @@ def list_cases(
 
 
 def dashboard(db: Session, officer: Principal) -> DashboardOut:
-    area = _in_area(officer)
+    area = _assigned_cases(officer)
     now = datetime.now(LOCAL)
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
     month = today.replace(day=1)

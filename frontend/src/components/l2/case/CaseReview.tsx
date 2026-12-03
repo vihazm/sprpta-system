@@ -11,6 +11,7 @@ import { dateTime, dueText } from "../format";
 import { isDeciding, StatusTag } from "../status";
 import type { CaseDetail } from "../types";
 import { CaseHistory, EarlierCases } from "./CaseSidePanels";
+import { CaseAiSuggestion } from "./CaseAiSuggestion";
 import { CaseOutcome } from "./CaseOutcome";
 import { ComplaintDetails } from "./ComplaintDetails";
 import { DecisionStep } from "./DecisionStep";
@@ -92,6 +93,7 @@ export function CaseReview({ initial, openedFrom = null }: { initial: CaseDetail
           {isDeciding(c.status) ? <DecisionStep c={c} onChange={setCase} /> : <CaseOutcome c={c} onChange={setCase} />}
         </div>
         <div className="flex min-w-0 flex-col gap-4 min-[1200px]:col-span-4">
+          {process.env.NODE_ENV === "development" && <CaseAiSuggestion key={c.id} complaintId={c.id} />}
           <EarlierCases c={c} />
           <CaseHistory history={c.history} />
         </div>
