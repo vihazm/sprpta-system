@@ -187,6 +187,11 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
     outcome = db.scalar(select(AuditLog).where(AuditLog.action == "complaint.ai_suggestion"))
     assert outcome.complaint_id == complaint.id and outcome.actor_user_id == area.officer.id
 
+    followed_path = f"{URL}/{complaint.id}/suggestion-demo/{result['suggestion_id']}/followed"
+    assert client.put(followed_path, json={"followed": True}).status_code == 200
+    assert db.execute(text("SELECT followed FROM ai_suggestions")).scalar_one() is True
+    assert client.put(f"{URL}/{complaint.id}/suggestion-demo/999999/followed", json={"followed": True}).status_code == 404
+
     l3_path = f"/api/l3/cases/{complaint.id}/suggestion-demo"
     assert client.post(l3_path).status_code == 403
     chairman = make_user(db, "rag-chairman@sprpta.test", UserRole.L3)
@@ -200,6 +205,11 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
         l3_result = client.post(l3_path)
     assert l3_result.status_code == 200, l3_result.text
     assert l3_result.json()["citations"] == result["citations"]
+    # the chairman did not ask for the officer's suggestion, so cannot answer for them
+    assert client.put(
+        f"/api/l3/cases/{complaint.id}/suggestion-demo/{result['suggestion_id']}/followed", json={"followed": False},
+    ).status_code == 404
+    assert db.execute(text("SELECT followed FROM ai_suggestions WHERE id = :id"), {"id": result["suggestion_id"]}).scalar_one() is True
 
 
 def test_no_relevant_clause_and_ai_failures_are_reported_plainly(client, db, area):
@@ -225,6 +235,16 @@ def test_no_relevant_clause_and_ai_failures_are_reported_plainly(client, db, are
         assert client.post(path).status_code == 504
     with patch("app.services.ai_adapter.embed", return_value=[[1.0] + [0.0] * 1023]),             patch("app.services.ai_adapter.chat_json", return_value={"suggestion": "x", "cited": ["C9"]}):
         assert client.post(path).status_code == 503  # a citation that was never retrieved is rejected
+
+
+def test_suggestions_are_rate_limited_per_officer(client, db, area):
+    _active_policy(db, "The operator should display the route number.")
+    complaint = forwarded(db, area, description="I left my umbrella behind.")
+    assert sign_in(client, area.officer.login).status_code == 200
+    path = f"{URL}/{complaint.id}/suggestion-demo"
+    with patch("app.services.ai_adapter.embed", return_value=[[0.0, 1.0] + [0.0] * 1022]):
+        statuses = [client.post(path).status_code for _ in range(settings.ai_requests_per_minute + 1)]
+    assert statuses == [200] * settings.ai_requests_per_minute + [429]
 
 
 # ---------------------------------------------------------------- the list

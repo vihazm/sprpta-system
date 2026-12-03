@@ -141,6 +141,9 @@ For scanned PDFs, set `TESSDATA_PREFIX` to the folder holding the Sinhala and En
 3. Only active versions are searched. Personal identifiers (phone, NIC, e-mail, vehicle numbers) are removed from
    the complaint text before it reaches a model. Every request is stored in `ai_suggestions`.
 
+To check how well the similarity threshold separates relevant from unrelated complaints, run
+`python -m app.scripts.evaluate_rag` from `backend` (needs Ollama only) and add your own fictional clauses to it.
+
 Run the focused checks from `backend` with `python -m pytest -q tests/test_policy_rag_units.py` (no database needed),
 and `tests/test_l2_cases.py` plus `tests/test_ai1_local_policy_versions.py` against a disposable test database.
 

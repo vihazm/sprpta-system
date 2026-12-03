@@ -9,7 +9,9 @@ type Citation = {
   ref: string; document_key: string; version_label: string;
   page_start: number; page_end: number; text: string;
 };
-type SuggestionResult = { status: string; suggestion: string | null; citations: Citation[] };
+type SuggestionResult = {
+  status: string; suggestion_id: number; suggestion: string | null; citations: Citation[];
+};
 
 export function CaseAiSuggestion({
   complaintId, role = "l2",
@@ -19,11 +21,13 @@ export function CaseAiSuggestion({
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<SuggestionResult | null>(null);
   const [error, setError] = useState("");
+  const [followed, setFollowed] = useState<boolean | null>(null);
 
   async function requestSuggestion() {
     setPending(true);
     setResult(null);
     setError("");
+    setFollowed(null);
     try {
       const response = await api<SuggestionResult>(
         `/api/${role}/cases/${id}/suggestion-demo`,
@@ -34,6 +38,16 @@ export function CaseAiSuggestion({
     } finally {
       setPending(false);
     }
+  }
+
+  async function answerFollowed(value: boolean) {
+    if (!result) return;
+    const response = await api(
+      `/api/${role}/cases/${id}/suggestion-demo/${result.suggestion_id}/followed`,
+      { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ followed: value }) },
+    );
+    if (response.ok) setFollowed(value);
+    else setError(response.message);
   }
 
   return (
@@ -75,6 +89,12 @@ export function CaseAiSuggestion({
                   <blockquote>{citation.text}</blockquote>
                 </div>
               ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <span>Did you follow this suggestion?</span>
+                <PillButton disabled={followed !== null} onClick={() => void answerFollowed(true)}>Yes</PillButton>
+                <PillButton disabled={followed !== null} onClick={() => void answerFollowed(false)}>No</PillButton>
+                {followed !== null && <span>Saved</span>}
+              </div>
             </>
           ) : (
             <Note>No relevant policy clause was found. Continue the review manually.</Note>

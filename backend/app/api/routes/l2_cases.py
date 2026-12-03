@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path as PathParam, Query, Response
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -13,7 +14,7 @@ from app.api.deps import error, get_current_principal, require_roles
 from app.core.config import settings
 from app.core.enums import ComplaintStatus
 from app.db.session import get_db
-from app.models import Complaint
+from app.models import Complaint, ComplaintCategory
 from app.schemas.admin_users import MAX_ID, NoNul
 from app.schemas.l2_cases import (
     CaseDetail,
@@ -43,6 +44,7 @@ router = APIRouter(
 
 
 ComplaintId = Annotated[int, PathParam(ge=1, le=MAX_ID)]
+SuggestionId = ComplaintId
 OtherId = Annotated[int, PathParam(ge=1, le=MAX_ID)]
 
 
@@ -95,14 +97,19 @@ def request_suggestion_demo(
         complaint = cases.get_case(db, officer, complaint_id)
     except ComplaintError as exc:
         raise _fail(exc) from None
-    return build_suggestion(db, officer, complaint_id, complaint.description)
+    return build_suggestion(db, officer, complaint)
 
 
-def build_suggestion(db: Session, officer: Principal, complaint_id: int, description: str | None) -> dict:
+def build_suggestion(db: Session, officer: Principal, complaint: Complaint) -> dict:
+    complaint_id, description = complaint.id, complaint.description
     if not description or not description.strip():
         raise error(422, "description_required", "This case has no description to base a suggestion on.")
     try:
-        result = policy_rag.request_suggestion(db, officer.id, complaint_id, description)
+        category = db.scalar(select(ComplaintCategory.name).where(ComplaintCategory.id == complaint.category_id))
+        result = policy_rag.request_suggestion(db, officer.id, complaint_id, description, category)
+    except policy_rag.SuggestionRateLimited as exc:
+        db.rollback()
+        raise error(429, "too_many_requests", "Too many suggestions requested. Wait a minute and try again.") from exc
     except ai_adapter.AiTimeout as exc:
         db.rollback()
         record_suggestion(db, officer, complaint_id, "timeout")
@@ -127,8 +134,40 @@ def record_suggestion(db: Session, officer: Principal, complaint_id: int, status
         raise error(503, "ai_unavailable", "AI suggestions are unavailable. Continue the review manually.") from exc
 
 
+class FollowedBody(BaseModel):
+    followed: bool
+
+
+def record_followed(
+    db: Session, officer: Principal, complaint_id: int, suggestion_id: int, body: FollowedBody
+) -> dict:
+    try:
+        if not policy_rag.mark_followed(db, officer.id, complaint_id, suggestion_id, body.followed):
+            raise error(404, "not_found", "Suggestion not found.")
+        audit_service.record(
+            db, officer, action="complaint.ai_suggestion_followed", entity_type="complaint",
+            entity_id=complaint_id, complaint_id=complaint_id,
+            details={"suggestion_id": suggestion_id, "followed": body.followed},
+        )
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise error(503, "ai_unavailable", "The answer could not be saved. Try again.") from exc
+    return {"followed": body.followed}
+
+
+def mark_suggestion_followed(
+    complaint_id: ComplaintId, suggestion_id: SuggestionId, body: FollowedBody,
+    officer: Principal = Depends(get_current_principal), db: Session = Depends(get_db),
+) -> dict:
+    return record_followed(db, officer, complaint_id, suggestion_id, body)
+
+
 if settings.is_development:
     router.add_api_route("/{complaint_id}/suggestion-demo", request_suggestion_demo, methods=["POST"])
+    router.add_api_route(
+        "/{complaint_id}/suggestion-demo/{suggestion_id}/followed", mark_suggestion_followed, methods=["PUT"]
+    )
 
 
 @router.post("/{complaint_id}/review", response_model=CaseDetail)
@@ -234,4 +273,9 @@ def request_escalated_suggestion_demo(
     )
     if complaint is None:
         raise error(404, "not_found", "Escalated case not found.")
-    return build_suggestion(db, officer, complaint_id, complaint.description)
+    return build_suggestion(db, officer, complaint)
+
+
+l3_suggestion_router.add_api_route(
+    "/{complaint_id}/suggestion-demo/{suggestion_id}/followed", mark_suggestion_followed, methods=["PUT"]
+)

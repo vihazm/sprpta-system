@@ -19,6 +19,8 @@ def test_personal_identifiers_are_removed():
     cleaned = strip_pii(text)
     assert cleaned == "Call [phone] or [phone] or mail [email]. NIC [id number], bus [vehicle number]."
     assert strip_pii("The conductor was rude at 6 pm on route 138.") == "The conductor was rude at 6 pm on route 138."
+    assert strip_pii("Bus 250-1234 on 12-2024 and 10 2026.") == "Bus [vehicle number] on 12-2024 and 10 2026."
+    assert strip_pii("ඇමතුම \u0de6\u0de7\u0de7\u0de9\u0de8\u0de9\u0de8\u0de9\u0de8\u0de9") == "ඇමතුම [phone]"
 
 
 def test_the_model_can_only_cite_clauses_that_were_retrieved():
