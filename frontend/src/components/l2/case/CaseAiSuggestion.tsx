@@ -9,6 +9,11 @@ type Citation = {
   ref: string; document_key: string; version_label: string;
   page_start: number; page_end: number; text: string;
 };
+// The API client hides 5xx details; these two are expected AI outcomes, so say what to do next.
+const AI_ERRORS: Record<number, string> = {
+  503: "AI suggestions are unavailable. Continue the review manually.",
+  504: "The suggestion took too long. Continue the review manually.",
+};
 type SuggestionResult = {
   status: string; suggestion_id: number; suggestion: string | null; citations: Citation[];
 };
@@ -34,7 +39,7 @@ export function CaseAiSuggestion({
         { method: "POST" },
       );
       if (response.ok) setResult(response.data);
-      else setError(response.message);
+      else setError(AI_ERRORS[response.status ?? 0] ?? response.message);
     } finally {
       setPending(false);
     }
