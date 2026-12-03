@@ -1,6 +1,5 @@
 from datetime import datetime, timedelta
 from itertools import count
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -143,12 +142,7 @@ def test_same_area_cases_assigned_to_another_officer_are_hidden(client, db, area
 
 
 def _active_policy(db, clause_text):
-    """One active, approved policy version with a single clause whose embedding is the unit vector e1."""
-    setup = Path(__file__).resolve().parents[1] / "app/scripts/setup_ai1_local.sql"
-    with db.get_bind().connect() as connection:
-        connection.execution_options(isolation_level="AUTOCOMMIT")
-        connection.exec_driver_sql(setup.read_text(encoding="utf-8-sig"))
-        connection.exec_driver_sql("TRUNCATE rag_local_clauses, rag_local_versions RESTART IDENTITY CASCADE")
+    """One active, approved policy version with a single clause whose embedding is the unit vector e1 (needs ai_tables)."""
     version_id = db.execute(text("""
         INSERT INTO rag_local_versions (document_key, version_label, filename, pdf_bytes, page_count, approved, status)
         VALUES ('fictional-route', 'v1', 'policy.pdf', 'x', 3, true, 'active') RETURNING id
@@ -160,7 +154,7 @@ def _active_policy(db, clause_text):
     db.commit()
 
 
-def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, area):
+def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, area, ai_tables):
     clause_text = "The operator should display the route number."
     _active_policy(db, clause_text)
     complaint = forwarded(db, area, description="The bus did not show its service number. Call 0771234567.")
@@ -212,7 +206,7 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
     assert db.execute(text("SELECT followed FROM ai_suggestions WHERE id = :id"), {"id": result["suggestion_id"]}).scalar_one() is True
 
 
-def test_no_relevant_clause_and_ai_failures_are_reported_plainly(client, db, area):
+def test_no_relevant_clause_and_ai_failures_are_reported_plainly(client, db, area, ai_tables):
     from app.services.ai_adapter import AiTimeout, AiUnavailable
 
     _active_policy(db, "The operator should display the route number.")
@@ -237,7 +231,7 @@ def test_no_relevant_clause_and_ai_failures_are_reported_plainly(client, db, are
         assert client.post(path).status_code == 503  # a citation that was never retrieved is rejected
 
 
-def test_suggestions_are_rate_limited_per_officer(client, db, area):
+def test_suggestions_are_rate_limited_per_officer(client, db, area, ai_tables):
     _active_policy(db, "The operator should display the route number.")
     complaint = forwarded(db, area, description="I left my umbrella behind.")
     assert sign_in(client, area.officer.login).status_code == 200

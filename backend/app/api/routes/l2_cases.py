@@ -97,15 +97,15 @@ def request_suggestion_demo(
         complaint = cases.get_case(db, officer, complaint_id)
     except ComplaintError as exc:
         raise _fail(exc) from None
-    return build_suggestion(db, officer, complaint)
+    return build_suggestion(db, officer, complaint_id, complaint.description, complaint.category)
 
 
-def build_suggestion(db: Session, officer: Principal, complaint: Complaint) -> dict:
-    complaint_id, description = complaint.id, complaint.description
+def build_suggestion(
+    db: Session, officer: Principal, complaint_id: int, description: str | None, category: str | None
+) -> dict:
     if not description or not description.strip():
         raise error(422, "description_required", "This case has no description to base a suggestion on.")
     try:
-        category = db.scalar(select(ComplaintCategory.name).where(ComplaintCategory.id == complaint.category_id))
         result = policy_rag.request_suggestion(db, officer.id, complaint_id, description, category)
     except policy_rag.SuggestionRateLimited as exc:
         db.rollback()
@@ -273,7 +273,8 @@ def request_escalated_suggestion_demo(
     )
     if complaint is None:
         raise error(404, "not_found", "Escalated case not found.")
-    return build_suggestion(db, officer, complaint)
+    category = db.scalar(select(ComplaintCategory.name).where(ComplaintCategory.id == complaint.category_id))
+    return build_suggestion(db, officer, complaint_id, complaint.description, category)
 
 
 l3_suggestion_router.add_api_route(

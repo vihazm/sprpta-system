@@ -131,6 +131,8 @@ Use `APP_ENV=development` and a disposable local PostgreSQL database with pgvect
 backend setup, apply `backend/app/scripts/setup_ai1_local.sql` with `psql -v ON_ERROR_STOP=1 -f` (it also adds the
 `ai_suggestions` tables, so run it after `alembic upgrade head`). Start Ollama with `bge-m3` and `qwen3:4b`.
 The model, host and response limit come from the `AI_*` settings in `backend/app/core/config.py`.
+The first suggestion after Ollama has been idle can hit the 30 second limit while the models load; run
+`ollama run qwen3:4b` once to warm it up (the models then stay loaded for `AI_KEEP_ALIVE`, 30 minutes).
 For scanned PDFs, set `TESSDATA_PREFIX` to the folder holding the Sinhala and English OCR language files.
 
 1. As Admin, open **Policy documents** and upload a PDF with a document key and version label. Check the clauses
