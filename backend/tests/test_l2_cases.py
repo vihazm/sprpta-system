@@ -148,6 +148,7 @@ def _active_policy(db, clause_text):
     with db.get_bind().connect() as connection:
         connection.execution_options(isolation_level="AUTOCOMMIT")
         connection.exec_driver_sql(setup.read_text(encoding="utf-8-sig"))
+        connection.exec_driver_sql("TRUNCATE rag_local_clauses, rag_local_versions RESTART IDENTITY CASCADE")
     version_id = db.execute(text("""
         INSERT INTO rag_local_versions (document_key, version_label, filename, pdf_bytes, page_count, approved, status)
         VALUES ('fictional-route', 'v1', 'policy.pdf', 'x', 3, true, 'active') RETURNING id
