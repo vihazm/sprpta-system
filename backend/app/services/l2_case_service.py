@@ -145,6 +145,10 @@ def _area_id(officer: Principal) -> int:
     return officer.area_id
 
 
+def _in_area(officer: Principal) -> list:
+    return [Complaint.area_id == _area_id(officer), Complaint.status.in_(ROUTED)]
+
+
 def _assigned_cases(officer: Principal) -> list:
     return [
         Complaint.area_id == _area_id(officer),
@@ -343,6 +347,7 @@ def _earlier(db: Session, c: Complaint) -> list[EarlierCase]:
             Complaint.id != c.id,
             Complaint.status.in_(ROUTED),
             Complaint.registered_at < c.registered_at,
+            or_(Complaint.area_id != c.area_id, Complaint.assigned_l2_user_id == c.assigned_l2_user_id),
         )
         .order_by(Complaint.registered_at.desc())
         .limit(10)

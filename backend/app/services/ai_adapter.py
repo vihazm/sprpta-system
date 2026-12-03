@@ -3,6 +3,7 @@
 Swap the model or host through the AI_* settings, or replace the function below.
 """
 
+import json
 import time
 
 import httpx
