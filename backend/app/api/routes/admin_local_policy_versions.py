@@ -53,6 +53,12 @@ def _audit(db: Session, admin: Principal, action: str, version_id: int, **detail
         details=details or None,
     )
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+MAX_PAGES = 35
+
+
+class Rename(BaseModel):
+    document_key: Label
+    version_label: Label
 
 
 class ReviewedClause(BaseModel):
@@ -98,8 +104,8 @@ def upload_draft(
     used_ocr = False
     try:
         with pymupdf.open(stream=content, filetype="pdf") as document:
-            if document.needs_pass or not 1 <= len(document) <= 20:
-                raise error(422, "invalid_pdf", "Choose an unlocked PDF with one to twenty pages.")
+            if document.needs_pass or not 1 <= len(document) <= MAX_PAGES:
+                raise error(422, "invalid_pdf", f"Choose an unlocked PDF with one to {MAX_PAGES} pages.")
             for page in document:
                 extracted = page.get_text()
                 if not extracted.strip() and page.get_images():
@@ -147,6 +153,24 @@ def original_pdf(version_id: VersionId, db: Database):
     return Response(bytes(version["pdf_bytes"]), media_type="application/pdf", headers={
         "Content-Disposition": "attachment; filename=policy.pdf", "Cache-Control": "no-store",
     })
+
+
+@router.put("/{version_id}/rename")
+def rename_version(version_id: VersionId, body: Rename, db: Database, admin: Admin):
+    """Change the document key and version label of a version in any status (the clauses are not touched)."""
+    version = load_version(db, version_id, lock=True)
+    try:
+        db.execute(text("UPDATE rag_local_versions SET document_key = :key, version_label = :label WHERE id = :id"),
+                   {"id": version_id, "key": body.document_key, "label": body.version_label})
+        _audit(db, admin, "rename", version_id, old_document_key=version["document_key"],
+               old_version_label=version["version_label"], document_key=body.document_key,
+               version_label=body.version_label)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise error(409, "duplicate_version", "That document version already exists, or that document already has "
+                    "an active version.") from exc
+    return {"version_id": version_id, "document_key": body.document_key, "version_label": body.version_label}
 
 
 @router.put("/{version_id}/review")
