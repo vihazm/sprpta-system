@@ -101,7 +101,7 @@ def ai_tables(db):
     with db.get_bind().connect() as connection:
         connection.execution_options(isolation_level="AUTOCOMMIT")
         connection.exec_driver_sql(
-            "DROP TABLE IF EXISTS rag_local_clauses, rag_local_versions"
+            "DROP TABLE IF EXISTS ai_suggestion_clauses, ai_suggestions, rag_local_clauses, rag_local_versions"
         )
 
 

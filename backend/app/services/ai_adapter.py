@@ -50,3 +50,27 @@ def embed(texts: list[str], deadline: float | None = None) -> list[list[float]]:
     ):
         raise AiUnavailable("Unexpected embeddings")
     return vectors
+
+
+
+def chat_json(messages: list[dict], schema: dict, deadline: float) -> dict:
+    data = _post(
+        "/api/chat",
+        {
+            "model": settings.ai_chat_model,
+            "stream": False,
+            "think": False,
+            "keep_alive": settings.ai_keep_alive,
+            "format": schema,
+            "options": {"temperature": 0},
+            "messages": messages,
+        },
+        deadline,
+    )
+    try:
+        result = json.loads(data["message"]["content"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise AiUnavailable("Unreadable model answer") from exc
+    if not isinstance(result, dict):
+        raise AiUnavailable("Unreadable model answer")
+    return result

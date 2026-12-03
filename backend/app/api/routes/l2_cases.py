@@ -5,10 +5,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path as PathParam, Query, Response
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.deps import error, get_current_principal, require_roles
+from app.core.config import settings
+from app.core.enums import ComplaintStatus
 from app.db.session import get_db
+from app.models import Complaint, ComplaintCategory
 from app.schemas.admin_users import MAX_ID, NoNul
 from app.schemas.l2_cases import (
     CaseDetail,
@@ -20,6 +26,7 @@ from app.schemas.l2_cases import (
     SeverityFilter,
     SolutionDocumentBody,
 )
+from app.services import ai_adapter, audit_service, policy_rag
 from app.services import l2_case_service as cases
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
@@ -37,6 +44,7 @@ router = APIRouter(
 
 
 ComplaintId = Annotated[int, PathParam(ge=1, le=MAX_ID)]
+SuggestionId = ComplaintId
 OtherId = Annotated[int, PathParam(ge=1, le=MAX_ID)]
 
 
@@ -80,6 +88,86 @@ def get_case(
         return cases.get_case(db, officer, complaint_id)
     except ComplaintError as exc:
         raise _fail(exc) from None
+
+
+def request_suggestion_demo(
+    complaint_id: ComplaintId, officer: Principal = Depends(get_current_principal), db: Session = Depends(get_db)
+) -> dict:
+    try:
+        complaint = cases.get_case(db, officer, complaint_id)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+    return build_suggestion(db, officer, complaint_id, complaint.description, complaint.category)
+
+
+def build_suggestion(
+    db: Session, officer: Principal, complaint_id: int, description: str | None, category: str | None
+) -> dict:
+    if not description or not description.strip():
+        raise error(422, "description_required", "This case has no description to base a suggestion on.")
+    try:
+        result = policy_rag.request_suggestion(db, officer.id, complaint_id, description, category)
+    except policy_rag.SuggestionRateLimited as exc:
+        db.rollback()
+        raise error(429, "too_many_requests", "Too many suggestions requested. Wait a minute and try again.") from exc
+    except ai_adapter.AiTimeout as exc:
+        db.rollback()
+        record_suggestion(db, officer, complaint_id, "timeout")
+        raise error(504, "ai_timeout", "The suggestion took too long. Continue the review manually.") from exc
+    except (ai_adapter.AiUnavailable, SQLAlchemyError) as exc:
+        db.rollback()
+        record_suggestion(db, officer, complaint_id, "unavailable")
+        raise error(503, "ai_unavailable", "AI suggestions are unavailable. Continue the review manually.") from exc
+    record_suggestion(db, officer, complaint_id, result["status"])
+    return result
+
+
+def record_suggestion(db: Session, officer: Principal, complaint_id: int, status: str) -> None:
+    try:
+        audit_service.record(
+            db, officer, action="complaint.ai_suggestion", entity_type="complaint",
+            entity_id=complaint_id, complaint_id=complaint_id, details={"status": status},
+        )
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise error(503, "ai_unavailable", "AI suggestions are unavailable. Continue the review manually.") from exc
+
+
+class FollowedBody(BaseModel):
+    followed: bool
+
+
+def record_followed(
+    db: Session, officer: Principal, complaint_id: int, suggestion_id: int, body: FollowedBody
+) -> dict:
+    try:
+        if not policy_rag.mark_followed(db, officer.id, complaint_id, suggestion_id, body.followed):
+            raise error(404, "not_found", "Suggestion not found.")
+        audit_service.record(
+            db, officer, action="complaint.ai_suggestion_followed", entity_type="complaint",
+            entity_id=complaint_id, complaint_id=complaint_id,
+            details={"suggestion_id": suggestion_id, "followed": body.followed},
+        )
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise error(503, "ai_unavailable", "The answer could not be saved. Try again.") from exc
+    return {"followed": body.followed}
+
+
+def mark_suggestion_followed(
+    complaint_id: ComplaintId, suggestion_id: SuggestionId, body: FollowedBody,
+    officer: Principal = Depends(get_current_principal), db: Session = Depends(get_db),
+) -> dict:
+    return record_followed(db, officer, complaint_id, suggestion_id, body)
+
+
+if settings.is_development:
+    router.add_api_route("/{complaint_id}/suggestion-demo", request_suggestion_demo, methods=["POST"])
+    router.add_api_route(
+        "/{complaint_id}/suggestion-demo/{suggestion_id}/followed", mark_suggestion_followed, methods=["PUT"]
+    )
 
 
 @router.post("/{complaint_id}/review", response_model=CaseDetail)
@@ -167,3 +255,28 @@ def attachment(
     except ComplaintError as exc:
         raise _fail(exc) from None
     return _file(path, name, media_type)
+
+
+l3_suggestion_router = APIRouter(
+    prefix="/api/l3/cases",
+    tags=["l3"],
+    dependencies=[Depends(require_roles("l3")), Depends(_no_store)],
+)
+
+
+@l3_suggestion_router.post("/{complaint_id}/suggestion-demo")
+def request_escalated_suggestion_demo(
+    complaint_id: ComplaintId, officer: Principal = Depends(get_current_principal), db: Session = Depends(get_db)
+) -> dict:
+    complaint = db.scalar(
+        select(Complaint).where(Complaint.id == complaint_id, Complaint.status == ComplaintStatus.ESCALATED)
+    )
+    if complaint is None:
+        raise error(404, "not_found", "Escalated case not found.")
+    category = db.scalar(select(ComplaintCategory.name).where(ComplaintCategory.id == complaint.category_id))
+    return build_suggestion(db, officer, complaint_id, complaint.description, category)
+
+
+l3_suggestion_router.add_api_route(
+    "/{complaint_id}/suggestion-demo/{suggestion_id}/followed", mark_suggestion_followed, methods=["PUT"]
+)
