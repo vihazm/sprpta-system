@@ -205,14 +205,14 @@ function Sent({ suggestion }: { suggestion: PortalSuggestion }) {
       <h1 className="font-display text-[2rem] leading-[1.1]">{praise ? "Commendation sent" : "Suggestion sent"}</h1>
       <p className="max-w-[30rem] text-[0.92rem] leading-[1.55] text-muted">
         Thank you. SPRPTA staff will check it first, and then it goes to SPRPTA management. You can follow it under My
-        suggestions.
+        activity.
       </p>
       <div className="mt-1 flex flex-wrap gap-2.5">
         <Link
-          href={`/cp/suggestions?id=${suggestion.id}`}
+          href={`/cp/activity?tab=suggestions&id=${suggestion.id}`}
           className="focus-ring inline-flex h-12 items-center rounded-[0.95rem] bg-crimson px-6 text-[0.9rem] font-extrabold text-white transition-colors hover:bg-crimson-hover"
         >
-          View my suggestions
+          View in My activity
         </Link>
         <Link
           href="/cp/dashboard"

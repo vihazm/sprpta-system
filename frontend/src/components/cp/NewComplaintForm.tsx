@@ -403,15 +403,15 @@ function Submitted({ result }: { result: Result }) {
               <li key={f}>{f}</li>
             ))}
           </ul>
-          <p className={`m-0 mt-2 ${muted}`}>The complaint itself is saved. You can add the files again from My complaints.</p>
+          <p className={`m-0 mt-2 ${muted}`}>The complaint itself is saved. You can add the files again from My activity.</p>
         </div>
       )}
       <div className="mt-1 flex flex-wrap gap-2.5">
         <Link
-          href={`/cp/complaints?id=${complaint.id}`}
+          href={`/cp/activity?tab=complaints&id=${complaint.id}`}
           className="focus-ring inline-flex h-12 items-center rounded-[0.95rem] bg-crimson px-6 text-[0.9rem] font-extrabold text-white transition-colors hover:bg-crimson-hover"
         >
-          View my complaints
+          View in My activity
         </Link>
         <Link
           href="/cp/dashboard"

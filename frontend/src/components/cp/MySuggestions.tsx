@@ -13,16 +13,23 @@ import { KIND_LABEL, SUGGESTION_STEPS, suggestionNext, suggestionTone } from "./
 import type { PortalSuggestion } from "./types";
 
 /**
- * My suggestions: the complainant's improvement suggestions and commendations, each followed in four simple steps.
+ * The Suggestions tab of My activity: the complainant's improvement suggestions and commendations, each followed in four simple steps.
  * While Level 1 has not checked one, it can still be deleted.
  */
-export function MySuggestions({ suggestions: initial, selectedId }: { suggestions: PortalSuggestion[]; selectedId: number | null }) {
+export function MySuggestions({
+  suggestions: initial,
+  selectedId,
+  onDeleted,
+}: {
+  suggestions: PortalSuggestion[];
+  selectedId: number | null;
+  onDeleted?: () => void;
+}) {
   const [suggestions, setSuggestions] = useState(initial);
   const [picked, setPicked] = useState<number | null>(selectedId);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const current = suggestions.find((s) => s.id === picked) ?? suggestions[0];
-  const open = suggestions.filter((s) => s.outcome === "open").length;
 
   async function remove() {
     if (!current) return;
@@ -34,6 +41,7 @@ export function MySuggestions({ suggestions: initial, selectedId }: { suggestion
     notify.success("Deleted", "It is no longer in your list.");
     setPicked(null);
     setSuggestions((list) => list.filter((s) => s.id !== current.id));
+    onDeleted?.();
   }
 
   if (!current) return <Empty />;
@@ -42,24 +50,6 @@ export function MySuggestions({ suggestions: initial, selectedId }: { suggestion
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className={eyebrow}>My suggestions</p>
-          <h1 className="mt-1.5 font-display text-[2.3rem] leading-[1.08] tracking-[-0.035em] max-[599px]:text-[1.8rem]">
-            Ideas and praise you sent
-          </h1>
-          <p className={`mt-2 ${muted}`}>
-            {suggestions.length} sent · {open} still open
-          </p>
-        </div>
-        <Link
-          href="/cp/new-suggestion"
-          className="focus-ring inline-flex h-11 items-center rounded-[0.95rem] bg-crimson px-5 text-[0.88rem] font-extrabold text-white transition-colors hover:bg-crimson-hover"
-        >
-          New suggestion
-        </Link>
-      </div>
-
       <div className="flex flex-wrap items-start gap-5">
         <Card className="flex-[1_1_20rem] !gap-3">
           <h2 className="font-display text-[1.15rem] leading-[1.2]">What you sent</h2>
@@ -154,8 +144,8 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 function Empty() {
   return (
     <Card className="items-start gap-3 !p-8">
-      <p className={eyebrow}>My suggestions</p>
-      <h1 className="font-display text-[1.7rem] leading-[1.15]">You have not sent a suggestion yet</h1>
+      <p className={eyebrow}>Suggestions</p>
+      <h2 className="font-display text-[1.7rem] leading-[1.15]">You have not sent a suggestion yet</h2>
       <p className="max-w-[30rem] text-[0.9rem] leading-[1.5] text-muted">
         Have an idea to improve the service, or want to praise someone who did well? Send it here and follow it step by
         step.

@@ -13,16 +13,23 @@ import { formatDate, referenceText, statusTone, whatNext } from "./status";
 import type { PortalAttachment, PortalComplaint } from "./types";
 
 /**
- * My complaints (UI-CP-03 and UI-CP-05): pick a complaint, see which of the four steps it is at and the files it has.
+ * The Complaints tab of My activity (UI-CP-03 and UI-CP-05): pick a complaint, see which of the four steps it is at and the files it has.
  * While SPRPTA has not started on a complaint, its files can be changed and the whole complaint can be deleted.
  */
-export function MyComplaints({ complaints: initial, selectedId }: { complaints: PortalComplaint[]; selectedId: number | null }) {
+export function MyComplaints({
+  complaints: initial,
+  selectedId,
+  onDeleted,
+}: {
+  complaints: PortalComplaint[];
+  selectedId: number | null;
+  onDeleted?: () => void;
+}) {
   const [complaints, setComplaints] = useState(initial);
   const [picked, setPicked] = useState<number | null>(selectedId);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const current = complaints.find((c) => c.id === picked) ?? complaints[0];
-  const inProgress = complaints.filter((c) => c.outcome === "open").length;
 
   function setFiles(id: number, attachments: PortalAttachment[]) {
     setComplaints((list) => list.map((c) => (c.id === id ? { ...c, attachments } : c)));
@@ -38,6 +45,7 @@ export function MyComplaints({ complaints: initial, selectedId }: { complaints: 
     notify.success("Complaint deleted", "It is no longer in your list.");
     setPicked(null);
     setComplaints((list) => list.filter((c) => c.id !== current.id));
+    onDeleted?.();
   }
 
   if (!current) return <Empty />;
@@ -45,24 +53,6 @@ export function MyComplaints({ complaints: initial, selectedId }: { complaints: 
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className={eyebrow}>My complaints</p>
-          <h1 className="mt-1.5 font-display text-[2.3rem] leading-[1.08] tracking-[-0.035em] max-[599px]:text-[1.8rem]">
-            Follow each step
-          </h1>
-          <p className={`mt-2 ${muted}`}>
-            {complaints.length} {complaints.length === 1 ? "complaint" : "complaints"} · {inProgress} in progress
-          </p>
-        </div>
-        <Link
-          href="/cp/new-complaint"
-          className="focus-ring inline-flex h-11 items-center rounded-[0.95rem] bg-crimson px-5 text-[0.88rem] font-extrabold text-white transition-colors hover:bg-crimson-hover"
-        >
-          New complaint
-        </Link>
-      </div>
-
       <div className="flex flex-wrap items-start gap-5">
         <Card className="flex-[1_1_20rem] !gap-3">
           <h2 className="font-display text-[1.15rem] leading-[1.2]">Your complaints</h2>
@@ -187,8 +177,8 @@ function Detail({ label, value }: { label: string; value: string | null }) {
 function Empty() {
   return (
     <Card className="items-start gap-3 !p-8">
-      <p className={eyebrow}>My complaints</p>
-      <h1 className="font-display text-[1.7rem] leading-[1.15]">You have not lodged a complaint yet</h1>
+      <p className={eyebrow}>Complaints</p>
+      <h2 className="font-display text-[1.7rem] leading-[1.15]">You have not lodged a complaint yet</h2>
       <p className="max-w-[30rem] text-[0.9rem] leading-[1.5] text-muted">
         Once you submit one, it appears here and you can follow it step by step.
       </p>

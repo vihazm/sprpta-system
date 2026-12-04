@@ -76,13 +76,13 @@ export async function CpDashboard() {
           <Card className="flex-[1.7_1_26rem]">
             <CardHeading
               title="Recent complaints"
-              action={<LinkButton href="/cp/complaints">See all</LinkButton>}
+              action={<LinkButton href="/cp/activity?tab=complaints">See all</LinkButton>}
             />
             <ul className="m-0 flex list-none flex-col p-0">
               {complaints.slice(0, RECENT).map((c) => (
                 <li key={c.id} className="border-t border-[#efe9eb]">
                   <Link
-                    href={`/cp/complaints?id=${c.id}`}
+                    href={`/cp/activity?tab=complaints&id=${c.id}`}
                     className="focus-ring flex items-center gap-3.5 rounded-lg px-1 py-3.5 transition-colors hover:bg-[#faf7f8]"
                   >
                     <span className="min-w-0 flex-1">
@@ -156,7 +156,7 @@ function LatestUpdate({ complaint }: { complaint: PortalComplaint }) {
       <StepBar complaint={complaint} className="min-w-40 flex-[1_1_12rem]" />
       <Chip tone={statusTone(complaint)}>{complaint.statusLabel}</Chip>
       <Link
-        href={`/cp/complaints?id=${complaint.id}`}
+        href={`/cp/activity?tab=complaints&id=${complaint.id}`}
         className="focus-ring inline-flex h-[2.6rem] items-center rounded-[0.9rem] bg-field px-5 text-[0.85rem] font-bold text-slate-ink transition-colors hover:bg-[#e7e8eb]"
       >
         View
@@ -200,7 +200,7 @@ function IdeasAndPraise({ suggestions, failed }: { suggestions: PortalSuggestion
       <CardHeading
         title="Ideas and praise"
         subtitle="Suggest an improvement, or praise someone who served you well"
-        action={suggestions.length > 0 ? <LinkButton href="/cp/suggestions">See all</LinkButton> : undefined}
+        action={suggestions.length > 0 ? <LinkButton href="/cp/activity?tab=suggestions">See all</LinkButton> : undefined}
       />
       {failed && <p className={muted}>Your suggestions could not be loaded right now.</p>}
       {suggestions.length > 0 && (
@@ -208,7 +208,7 @@ function IdeasAndPraise({ suggestions, failed }: { suggestions: PortalSuggestion
           {suggestions.slice(0, RECENT_SUGGESTIONS).map((s) => (
             <li key={s.id} className="border-t border-[#efe9eb] first:border-t-0">
               <Link
-                href={`/cp/suggestions?id=${s.id}`}
+                href={`/cp/activity?tab=suggestions&id=${s.id}`}
                 className="focus-ring flex items-center gap-3.5 rounded-lg px-1 py-3.5 transition-colors hover:bg-[#faf7f8]"
               >
                 <span className="grid size-[2.2rem] flex-none place-items-center rounded-xl bg-[#fbeff2] text-crimson">
