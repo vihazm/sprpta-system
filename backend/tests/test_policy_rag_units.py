@@ -115,3 +115,8 @@ def test_fines_and_fees_are_copied_from_the_clause_text():
         {"amount": "Rs. 6.50", "note": "He pays"},
     ]
     assert policy_rag.fee_amounts("Display the route number on route 138 at 6.50 pm.") == []
+
+
+def test_a_table_heading_after_the_last_row_does_not_leak_into_its_note():
+    row = "Mobile telephone i. Fee 7000.00 above offence for the third time Column I Column II Offences inspected"
+    assert policy_rag.fee_amounts(row) == [{"amount": "Rs. 7,000", "note": "above offence for the third time"}]
