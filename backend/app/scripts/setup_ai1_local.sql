@@ -49,4 +49,7 @@ CREATE TABLE IF NOT EXISTS ai_suggestion_clauses (
     PRIMARY KEY (suggestion_id, version_id, position),
     FOREIGN KEY (version_id, position) REFERENCES rag_local_clauses(version_id, position)
 );
+-- why the model cited the clause, and whether the officer found the clause helpful
+ALTER TABLE ai_suggestion_clauses ADD COLUMN IF NOT EXISTS reason text;
+ALTER TABLE ai_suggestion_clauses ADD COLUMN IF NOT EXISTS helpful boolean;
 COMMIT;

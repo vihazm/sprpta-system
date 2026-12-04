@@ -64,3 +64,59 @@ def test_the_suggestion_language_is_stated_and_clause_ids_are_removed():
     system_prompt = chat.call_args.args[0][0]["content"]
     assert "Sinhala script" in system_prompt and "{language}" not in system_prompt
     assert "written in English" in policy_rag.prompt_for("The bus had no route number.")
+
+
+def test_rerank_puts_the_clause_that_names_the_complaint_first():
+    generic = {"clause_text": "Non-availability of the log sheet in the bus.", "similarity": 0.72}
+    exact = {"clause_text": "The driver shall not use a mobile telephone while driving the omnibus.", "similarity": 0.61}
+    other = {"clause_text": "Failure to keep the permit label in the bus.", "similarity": 0.60}
+    ranked = policy_rag.rerank("The driver was using a mobile telephone while driving.", [generic, exact, other])
+    assert ranked[0] is exact and len(ranked) == 3
+
+
+def test_rerank_keeps_the_order_when_there_are_no_english_words_to_compare():
+    first, second = {"clause_text": "Rule one.", "similarity": 0.7}, {"clause_text": "Rule two.", "similarity": 0.6}
+    assert policy_rag.rerank("බස් රථයේ ටිකට් දුන්නේ නැහැ.", [first, second]) == [first, second]
+    assert policy_rag.rerank("A ticket was missing.", [first]) == [first]
+
+
+def test_each_cited_clause_gets_its_reason():
+    answer = {"suggestion": "Check the ticket.", "cited": ["C2", "C1"], "reasons": ["Route (C2) number.", ": Ticket rule."]}
+    with patch.object(ai_adapter, "chat_json", return_value=answer):
+        assert policy_rag.write_suggestion_with_reasons("complaint", CLAUSES, 0) == (
+            "Check the ticket.", [0, 1], {1: "Route number.", 0: "Ticket rule."},
+        )
+    with patch.object(ai_adapter, "chat_json", return_value={"suggestion": "Check.", "cited": ["C1"]}):
+        assert policy_rag.write_suggestion_with_reasons("complaint", CLAUSES, 0) == ("Check.", [0], {})
+
+
+def test_a_hidden_or_retired_clause_is_not_open_to_officers(db, ai_tables):
+    from sqlalchemy import text
+
+    version = db.execute(text("""
+        INSERT INTO rag_local_versions (document_key, version_label, filename, pdf_bytes, page_count, approved, status)
+        VALUES ('old', 'v1', 'old.pdf', 'x', 1, true, 'retired') RETURNING id""")).scalar_one()
+    db.execute(text("""INSERT INTO rag_local_clauses (version_id, position, ref, page_start, page_end, clause_text, embedding)
+        VALUES (:id, 1, '1', 1, 1, 'Old rule.', CAST(:vector AS vector))"""), {"id": version, "vector": str([1.0] * 1024)})
+    assert policy_rag.officer_clause(db, 1, version, 1) is None
+
+
+def test_fines_and_fees_are_copied_from_the_clause_text():
+    table = ("Chewing betel or smoking while running the omnibus i. Administrative Service Fee which may be levied at the "
+             "breach of the 1000.00 above offence for the first time ii. Administrative Service Fee which may be levied "
+             "at the breach of the 3,000.00 above offence for the second time")
+    assert policy_rag.fee_amounts(table) == [
+        {"amount": "Rs. 1,000", "note": "above offence for the first time"},
+        {"amount": "Rs. 3,000", "note": "above offence for the second time"},
+    ]
+    statute = "A conductor who has defaulted shall, on conviction, be liable to a fine not exceeding Rs. 1500. He pays Rs. 6.50 per km."
+    assert policy_rag.fee_amounts(statute) == [
+        {"amount": "Rs. 1,500", "note": "be liable to a fine not exceeding"},
+        {"amount": "Rs. 6.50", "note": "He pays"},
+    ]
+    assert policy_rag.fee_amounts("Display the route number on route 138 at 6.50 pm.") == []
+
+
+def test_a_table_heading_after_the_last_row_does_not_leak_into_its_note():
+    row = "Mobile telephone i. Fee 7000.00 above offence for the third time Column I Column II Offences inspected"
+    assert policy_rag.fee_amounts(row) == [{"amount": "Rs. 7,000", "note": "above offence for the third time"}]

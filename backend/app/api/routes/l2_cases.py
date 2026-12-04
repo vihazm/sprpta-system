@@ -163,11 +163,29 @@ def mark_suggestion_followed(
     return record_followed(db, officer, complaint_id, suggestion_id, body)
 
 
+class HelpfulBody(BaseModel):
+    helpful: bool
+
+
+def mark_clause_helpful(
+    complaint_id: ComplaintId, suggestion_id: SuggestionId, version_id: OtherId,
+    position: Annotated[int, PathParam(ge=1, le=MAX_ID)], body: HelpfulBody,
+    officer: Principal = Depends(get_current_principal), db: Session = Depends(get_db),
+) -> dict:
+    if not policy_rag.mark_clause_helpful(db, officer.id, complaint_id, suggestion_id, version_id, position, body.helpful):
+        db.rollback()
+        raise error(404, "not_found", "That clause is not part of your suggestion.")
+    db.commit()
+    return {"helpful": body.helpful}
+
+
+CLAUSE_HELPFUL = "/{complaint_id}/suggestion-demo/{suggestion_id}/clauses/{version_id}/{position}/helpful"
 if settings.is_development:
     router.add_api_route("/{complaint_id}/suggestion-demo", request_suggestion_demo, methods=["POST"])
     router.add_api_route(
         "/{complaint_id}/suggestion-demo/{suggestion_id}/followed", mark_suggestion_followed, methods=["PUT"]
     )
+    router.add_api_route(CLAUSE_HELPFUL, mark_clause_helpful, methods=["PUT"])
 
 
 @router.post("/{complaint_id}/review", response_model=CaseDetail)
@@ -280,3 +298,4 @@ def request_escalated_suggestion_demo(
 l3_suggestion_router.add_api_route(
     "/{complaint_id}/suggestion-demo/{suggestion_id}/followed", mark_suggestion_followed, methods=["PUT"]
 )
+l3_suggestion_router.add_api_route(CLAUSE_HELPFUL, mark_clause_helpful, methods=["PUT"])
