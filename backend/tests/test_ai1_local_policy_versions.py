@@ -30,6 +30,41 @@ def test_page_headers_and_page_numbers_do_not_join_a_clause():
     ]
 
 
+def test_amounts_are_not_read_as_clause_numbers_and_stay_with_their_row():
+    pages = ["1.\t\nApplication fee for a permit\t\n1,000.00\n2.\t\nLicence fee on a road permit\t\n6000.00\n3.\nSurcharge\n9000.00"]
+    assert split_clauses(pages) == [
+        {"ref": "1", "page_start": 1, "page_end": 1, "text": "Application fee for a permit 1,000.00"},
+        {"ref": "2", "page_start": 1, "page_end": 1, "text": "Licence fee on a road permit 6000.00"},
+        {"ref": "3", "page_start": 1, "page_end": 1, "text": "Surcharge 9000.00"},
+    ]
+
+
+def test_dotted_numbers_and_numbers_without_a_space_start_clauses():
+    pages = ["2.1 The Authority shall act.\n2.2 It may refuse.\n3.1\nThe permit holder shall comply.\n9.In the instances where"]
+    assert [clause["ref"] for clause in split_clauses(pages)] == ["2.1", "2.2", "3.1", "9"]
+
+
+def test_gazette_page_tags_unreadable_marks_and_old_font_lines_are_dropped():
+    pages = ["4A\nIV (w) jeks m%cd;dka;s%l iudcjd\n1. These orders are named as �The orders�.\n. ������\n"
+             "Fill in No.: ..........."]
+    assert split_clauses(pages) == [
+        {"ref": "1", "page_start": 1, "page_end": 1, "text": 'These orders are named as "The orders". Fill in No.:'},
+    ]
+
+
+def test_a_leftover_number_joins_the_clause_before_it_and_repeated_references_become_unique():
+    pages = ["1. First rule is long enough.\n2. Second rule is long enough.\n3. 00", "2. Another clause on page two."]
+    clauses = split_clauses(pages)
+    assert [clause["ref"] for clause in clauses] == ["1", "2", "2 (page 2)"]
+    assert clauses[1]["text"] == "Second rule is long enough. 3 00"
+
+
+def test_a_very_long_clause_is_cut_at_a_sentence_so_that_the_review_accepts_it():
+    parts = split_clauses(["1. " + "The operator shall keep the register up to date. " * 300])
+    assert len(parts) >= 3 and [part["ref"] for part in parts][:2] == ["1", "1 (part 2)"]
+    assert all(len(part["text"]) <= 6000 for part in parts) and parts[0]["text"].endswith("date.")
+
+
 def test_versioned_policy_review_and_retrieval(client, db, ai_tables):
     path = "/api/admin/local-policy-versions"
     assert client.get(path + "/1/source").status_code == 401
