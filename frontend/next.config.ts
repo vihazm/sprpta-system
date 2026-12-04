@@ -16,6 +16,14 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    // The complainant's complaints and suggestions now live in the tabs of My activity. Old links still work, and an
+    // ?id= in them is passed on, so the same item opens. (A page that read ?id= to redirect could not be prerendered.)
+    return [
+      { source: "/cp/complaints", destination: "/cp/activity?tab=complaints", permanent: false },
+      { source: "/cp/suggestions", destination: "/cp/activity?tab=suggestions", permanent: false },
+    ];
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_URL}/api/:path*` }];
   },
