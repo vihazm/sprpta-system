@@ -4,6 +4,7 @@ The two tables come from app/scripts/setup_ai1_local.sql, not the migrations, so
 exist and explains how to set them up if not. Every change is written to the audit trail.
 """
 import json
+import re
 import time
 from typing import Annotated
 
@@ -56,12 +57,23 @@ Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 MAX_PAGES = 35
 MAX_PDF_MIB = 10
 MAX_CLAUSES = 400
+FEE_AMOUNT = re.compile(r"(?<![\w.,])(?:\d{1,3}(?:,\d{3})+|\d{3,6})\.\d{2}(?!\d)")  # "1000.00", "1,000.00"
+FEE_ROW_WORDING = re.compile(  # what every row of the offence fee tables repeats
+    r"Administrative Service Fee which may be (?:get )?levied at the breach of the"
+    r"|above offence for the (?:first|second|third|fourth|\S{1,3}\s?rst) time"
+    r"|(?<![\w.])(?:i{1,3}|iv)\.(?=\s)",
+    re.IGNORECASE,
+)
 
 
 def embedding_text(document_key: str, clause_text: str) -> str:
     """The text that is embedded for a clause. The document name in front tells apart rules that read alike in different
-    documents (a bus rule and a three-wheeler rule), which raised the right-first rate from 9 to 19 of 32 complaints."""
-    return f"{document_key}: {clause_text}"
+    documents (a bus rule and a three-wheeler rule), which raised the right-first rate from 9 to 19 of 32 complaints.
+
+    The fee amounts of a fee table row and the wording that every row repeats are left out: they say nothing about what the
+    rule is about, and with them a long offence row ranked below shorter clauses. The stored clause keeps them."""
+    meaning = FEE_AMOUNT.sub(" ", FEE_ROW_WORDING.sub(" ", clause_text))
+    return f"{document_key}: {' '.join(meaning.split())}"
 
 
 class Rename(BaseModel):

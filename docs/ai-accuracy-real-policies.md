@@ -112,5 +112,9 @@ A suggestion with reasons takes 20-28 seconds on the RTX 4050 (6 GB), so `AI_TIM
 repeats "1000.00" and "above offence for the first time" on many pages, so clauses such as offence 24 (smoking: Rs. 1,000,
 3,000 and 5,000) had no amounts. Only lines at the top or bottom of a page count as running headers now. After uploading the
 corrected offences document, retrieval recall (no model) is 26 / 32 instead of 27 / 32: the clauses are longer, so one
-complaint moved out of the top 3. Not yet tried: leaving the amounts and the repeated "Administrative Service Fee which may be
-levied" wording out of the text that is embedded (it would stay in the stored clause).
+complaint moved out of the top 3. Then tried: leaving the amounts and the wording every fee row repeats ("Administrative Service Fee which may be levied at the
+breach of the", "above offence for the first time", "i.", "ii.") out of the text that is embedded; the stored clause keeps them
+(`embedding_text`). Retrieval without the model: right clause first 22 / 32 (was 21), in the top 3 still 26 / 32. The offence
+8 and the cracked-bell offence moved by one place each way, which on 32 complaints is noise, so the change stays because it
+makes the offence rows rank higher (smoking offence 24: similarity 0.56 to 0.63). The live clauses were re-embedded. Model
+accuracy was not measured again after this change.
