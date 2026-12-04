@@ -195,11 +195,47 @@ def request_suggestion(
     }
 
 
+# "Rs. 1500" or "Rs.500", and a table amount such as "1000.00" or "1,000.00"
+FEE = re.compile(
+    r"(?<![\w.,])(?:Rs\.?\s*(?P<rs>\d{1,3}(?:,\d{3})+|\d+)(?P<rs_cents>\.\d{2})?"
+    r"|(?P<table>\d{1,3}(?:,\d{3})+|\d{3,6})(?P<table_cents>\.\d{2}))(?!\d)"
+)
+ROW_END = re.compile(r"\s+(?:i{1,3}|iv)\.\s")  # the next row of a fee table: "ii. Administrative Service Fee ..."
+MAX_AMOUNTS = 8
+
+
+def fee_amounts(clause_text: str) -> list[dict]:
+    """The fines and fees written in a clause, copied from its text (never written by the model).
+
+    Each has a short note: the words before "Rs. 1500" ("liable to a fine not exceeding"), or for a table amount the
+    words after it ("above offence for the first time").
+    """
+    found, seen = [], set()
+    for match in FEE.finditer(clause_text):
+        digits = match.group("rs") or match.group("table")
+        cents = match.group("rs_cents") or match.group("table_cents") or ""
+        shown = f"Rs. {int(digits.replace(',', '')):,}" + ("" if cents in ("", ".00") else cents)
+        if match.group("rs"):
+            before = clause_text[max(0, match.start() - 60):match.start()]
+            note = re.split(r"[.;:(),]", before)[-1].strip()
+        else:
+            after = clause_text[match.end():match.end() + 80]
+            end = ROW_END.search(after)
+            note = (after[:end.start()] if end else after[:60]).strip()
+        note = note.replace("ﬁ ", "fi").replace("ﬂ ", "fl")  # a PDF ligature that came out as "ﬁ rst"
+        note = note.replace("ﬁ ", "fi").replace("ﬂ ", "fl")  # a PDF ligature that came out as "ﬁ rst"
+        if (shown, note) not in seen:
+            seen.add((shown, note))
+            found.append({"amount": shown, "note": note})
+    return found[:MAX_AMOUNTS]
+
+
 def _shown(clause: dict) -> dict:
     return {
         "version_id": clause["version_id"], "position": clause["position"], "ref": clause["ref"],
         "document_key": clause["document_key"], "version_label": clause["version_label"],
         "page_start": clause["page_start"], "page_end": clause["page_end"], "text": clause["clause_text"],
+        "amounts": fee_amounts(clause["clause_text"]),
     }
 
 

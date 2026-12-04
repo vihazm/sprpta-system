@@ -234,7 +234,7 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
     assert result["citations"] == [{
         "version_id": version_id, "position": 1, "ref": "DEMO-02", "document_key": "fictional-route",
         "version_label": "v1", "page_start": 2, "page_end": 3, "text": clause_text,
-        "reason": "The clause requires the route number to be displayed.",
+        "reason": "The clause requires the route number to be displayed.", "amounts": [],
     }]
     assert result["considered"] == []
     assert "0771234567" not in sent["prompt"] and "[phone]" in sent["prompt"]

@@ -9,7 +9,7 @@ import { api } from "@/lib/api-client";
 type Role = "l2" | "l3";
 type Clause = {
   version_id: number; position: number; ref: string; document_key: string; version_label: string;
-  page_start: number; page_end: number; text: string;
+  page_start: number; page_end: number; text: string; amounts: { amount: string; note: string }[];
 };
 type Citation = Clause & { reason: string | null };
 // The API client hides 5xx details; these two are expected AI outcomes, so say what to do next.
@@ -164,6 +164,21 @@ function ClauseCard({
           <span className="text-crimson"><Icon name="bulb" size={15} /></span>
           <span><b>Why it applies:</b> {reason}</span>
         </p>
+      )}
+      {clause.amounts.length > 0 && (
+        <div className="rounded-xl border border-[#f0c9d1] bg-[#fff8f9] px-3 py-2">
+          <p className="text-[0.69rem] font-bold uppercase tracking-[0.09em] text-crimson">
+            Fine or fee in this clause
+          </p>
+          <ul className="mt-1 grid gap-0.5">
+            {clause.amounts.map((fee) => (
+              <li key={`${fee.amount}-${fee.note}`} className="flex flex-wrap items-baseline gap-x-2">
+                <b className="text-[0.95rem] text-slate-ink">{fee.amount}</b>
+                {fee.note && <span className="text-slate-muted">{fee.note}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <blockquote className={`border-l-[3px] border-crimson/40 pl-3 leading-[1.6] text-slate-ink ${long && !open ? "line-clamp-4" : ""}`}>
         {clause.text}

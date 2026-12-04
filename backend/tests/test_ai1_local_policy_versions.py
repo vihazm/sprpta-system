@@ -151,3 +151,13 @@ def test_a_list_run_into_one_line_is_split_at_its_next_sub_numbers_but_an_amount
 def test_blank_application_form_fields_are_dropped():
     pages = ["1. Applicant\n1.1 Name in full :\n1.2 Address :\n2. The permit holder shall display the label."]
     assert [clause["ref"] for clause in split_clauses(pages)] == ["1", "2"]
+
+
+def test_a_fee_repeated_in_the_middle_of_many_pages_stays_with_its_row():
+    row = "5. Smoking while running the omnibus\ni. Fee for the first time\n1000.00\nabove offence for the first time\n"
+    filler = "".join(f"Line {number} of the ordinary text on this page.\n" for number in range(4))
+    pages = [f"Gazette header\n{filler}{row}ii. Fee for the second time\n3000.00\n{filler}Gazette footer" for _ in range(3)]
+    clauses = split_clauses(pages)
+    first = next(clause for clause in clauses if clause["ref"].startswith("5"))
+    assert "1000.00 above offence for the first time" in first["text"] and "3000.00" in first["text"]
+    assert all("Gazette header" not in clause["text"] and "Gazette footer" not in clause["text"] for clause in clauses)
