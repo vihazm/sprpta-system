@@ -40,7 +40,9 @@ class Settings(BaseSettings):
     ai_embedding_dimensions: int = 1024
     ai_chat_model: str = "qwen3:4b"
     ai_keep_alive: str = "30m"  # how long Ollama keeps the models loaded, so only the first request is slow
-    ai_timeout_seconds: float = 30  # whole suggestion, embedding and writing together
+    # Whole suggestion, embedding and writing together. With a reason for each cited clause gemma3:12b on a 6 GB GPU
+    # took 20-28 s for one suggestion, so 30 s left too little room.
+    ai_timeout_seconds: float = 60
     ai_requests_per_minute: int = 5  # per officer
     # Loose on purpose: the model then decides if a clause applies. On the real policy PDFs 0.45 let the model cite the
     # right clause for 27 of 32 complaints (0.55: 24), with 1 of 5 unrelated complaints citing a clause (0.55: 0).

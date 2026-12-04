@@ -78,3 +78,24 @@ def test_rerank_keeps_the_order_when_there_are_no_english_words_to_compare():
     first, second = {"clause_text": "Rule one.", "similarity": 0.7}, {"clause_text": "Rule two.", "similarity": 0.6}
     assert policy_rag.rerank("බස් රථයේ ටිකට් දුන්නේ නැහැ.", [first, second]) == [first, second]
     assert policy_rag.rerank("A ticket was missing.", [first]) == [first]
+
+
+def test_each_cited_clause_gets_its_reason():
+    answer = {"suggestion": "Check the ticket.", "cited": ["C2", "C1"], "reasons": ["Route (C2) number.", ": Ticket rule."]}
+    with patch.object(ai_adapter, "chat_json", return_value=answer):
+        assert policy_rag.write_suggestion_with_reasons("complaint", CLAUSES, 0) == (
+            "Check the ticket.", [0, 1], {1: "Route number.", 0: "Ticket rule."},
+        )
+    with patch.object(ai_adapter, "chat_json", return_value={"suggestion": "Check.", "cited": ["C1"]}):
+        assert policy_rag.write_suggestion_with_reasons("complaint", CLAUSES, 0) == ("Check.", [0], {})
+
+
+def test_a_hidden_or_retired_clause_is_not_open_to_officers(db, ai_tables):
+    from sqlalchemy import text
+
+    version = db.execute(text("""
+        INSERT INTO rag_local_versions (document_key, version_label, filename, pdf_bytes, page_count, approved, status)
+        VALUES ('old', 'v1', 'old.pdf', 'x', 1, true, 'retired') RETURNING id""")).scalar_one()
+    db.execute(text("""INSERT INTO rag_local_clauses (version_id, position, ref, page_start, page_end, clause_text, embedding)
+        VALUES (:id, 1, '1', 1, 1, 'Old rule.', CAST(:vector AS vector))"""), {"id": version, "vector": str([1.0] * 1024)})
+    assert policy_rag.officer_clause(db, 1, version, 1) is None
