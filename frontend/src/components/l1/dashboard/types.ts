@@ -13,6 +13,7 @@ export type DashboardSummary = {
   weekEntered: number;
   monthEntered: number;
   queues: Record<QueueKind, number>; // the shared Level 1 queues
+  suggestions: number; // portal suggestions and commendations waiting for the check
   byTarget: Record<TargetFilter, number>; // this officer's own complaints, by who they are against
   waiting: WaitingCase[];
   portal: PortalSubmission[];

@@ -32,6 +32,17 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="19" cy="18" r="1.6" />
     </>
   ),
+  "/cp/new-suggestion": (
+    <>
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
+    </>
+  ),
+  "/cp/suggestions": (
+    <>
+      <path d="M12 3.5l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z" />
+    </>
+  ),
 };
 
 /** Shows the pressed look at once while the next page loads, like the side navigation of the other roles. */

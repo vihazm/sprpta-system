@@ -60,7 +60,7 @@ export function RecommendationsList({ initial }: { initial?: RecommendationPage 
     <Card>
       <CardHeading
         title="Recommendations"
-        subtitle="Improvement suggestions and commendations entered by Level 1. Only Level 3 changes their status."
+        subtitle="Improvement suggestions and commendations entered by Level 1 or sent through the portal and checked by Level 1. Only Level 3 changes their status."
       />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Type">
         {TYPES.map((t) => (
