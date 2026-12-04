@@ -36,11 +36,21 @@ def heading_of(line: str):
     return CLAUSE_START.match(line) or DOTTED_START.match(line) or COMMA_START.match(line)
 
 
+EDGE_LINES = 3  # a page header or footer is among the first or last few lines of its page
+
+
 def running_lines(pages: list[str]) -> set[str]:
-    """Lines repeated on at least half of the pages (page headers and footers). They never belong to a clause."""
+    """Lines repeated at the top or bottom of at least half of the pages (page headers and footers).
+
+    A line in the middle of the page does not count: a fee table repeats "1000.00" or "above offence for the first time"
+    on many pages, and those belong to the rows they are in.
+    """
     if len(pages) < 2:
         return set()
-    counts = Counter(line for page in pages for line in {raw.strip() for raw in page.splitlines() if raw.strip()})
+    counts: Counter = Counter()
+    for page in pages:
+        lines = [raw.strip() for raw in page.splitlines() if raw.strip()]
+        counts.update(set(lines[:EDGE_LINES] + lines[-EDGE_LINES:]))
     return {line for line, seen in counts.items() if seen >= 2 and seen >= len(pages) / 2}
 
 

@@ -99,3 +99,19 @@ def test_a_hidden_or_retired_clause_is_not_open_to_officers(db, ai_tables):
     db.execute(text("""INSERT INTO rag_local_clauses (version_id, position, ref, page_start, page_end, clause_text, embedding)
         VALUES (:id, 1, '1', 1, 1, 'Old rule.', CAST(:vector AS vector))"""), {"id": version, "vector": str([1.0] * 1024)})
     assert policy_rag.officer_clause(db, 1, version, 1) is None
+
+
+def test_fines_and_fees_are_copied_from_the_clause_text():
+    table = ("Chewing betel or smoking while running the omnibus i. Administrative Service Fee which may be levied at the "
+             "breach of the 1000.00 above offence for the first time ii. Administrative Service Fee which may be levied "
+             "at the breach of the 3,000.00 above offence for the second time")
+    assert policy_rag.fee_amounts(table) == [
+        {"amount": "Rs. 1,000", "note": "above offence for the first time"},
+        {"amount": "Rs. 3,000", "note": "above offence for the second time"},
+    ]
+    statute = "A conductor who has defaulted shall, on conviction, be liable to a fine not exceeding Rs. 1500. He pays Rs. 6.50 per km."
+    assert policy_rag.fee_amounts(statute) == [
+        {"amount": "Rs. 1,500", "note": "be liable to a fine not exceeding"},
+        {"amount": "Rs. 6.50", "note": "He pays"},
+    ]
+    assert policy_rag.fee_amounts("Display the route number on route 138 at 6.50 pm.") == []
