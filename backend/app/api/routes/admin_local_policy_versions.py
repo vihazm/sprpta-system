@@ -54,6 +54,8 @@ def _audit(db: Session, admin: Principal, action: str, version_id: int, **detail
     )
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 MAX_PAGES = 35
+MAX_PDF_MIB = 10
+MAX_CLAUSES = 400
 
 
 class Rename(BaseModel):
@@ -69,7 +71,7 @@ class ReviewedClause(BaseModel):
 
 
 class Review(BaseModel):
-    clauses: list[ReviewedClause] = Field(min_length=1, max_length=200)
+    clauses: list[ReviewedClause] = Field(min_length=1, max_length=MAX_CLAUSES)
 
 
 class RetrievalQuery(BaseModel):
@@ -94,10 +96,10 @@ def upload_draft(
     db: Database,
     admin: Admin,
 ):
-    limit = 5 * 1024 * 1024
+    limit = MAX_PDF_MIB * 1024 * 1024
     content = file.file.read(limit + 1)
     if len(content) > limit:
-        raise error(413, "pdf_too_large", "Choose a PDF no larger than 5 MiB.")
+        raise error(413, "pdf_too_large", f"Choose a PDF no larger than {MAX_PDF_MIB} MiB.")
     if not content.startswith(b"%PDF-"):
         raise error(422, "invalid_pdf", "Choose a PDF file.")
     pages = []

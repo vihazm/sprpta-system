@@ -144,3 +144,21 @@ def test_a_version_can_be_renamed_in_any_status(client, db, ai_tables, monkeypat
     row = db.scalars(select(AuditLog).where(AuditLog.action == "policy_version.rename")
                      .where(AuditLog.entity_id == first)).one()
     assert row.details["old_document_key"] == "audit-test" and row.details["document_key"] == "fare-rules"
+
+
+def test_a_policy_pdf_may_be_up_to_10_mib(client, db, ai_tables):
+    signed_in_admin(db, client)
+    padded = PDF + b"\n%" + b"x" * (6 * 1024 * 1024)  # over the old 5 MiB limit, still a readable PDF
+    too_big = PDF + b"\n%" + b"x" * (10 * 1024 * 1024)
+    ok = client.post(PATH, data={"document_key": "big", "version_label": "v1"}, files={"file": ("a.pdf", padded, "application/pdf")})
+    assert ok.status_code == 201, ok.text
+    refused = client.post(PATH, data={"document_key": "big", "version_label": "v2"}, files={"file": ("b.pdf", too_big, "application/pdf")})
+    assert refused.status_code == 413 and "10 MiB" in refused.json()["detail"]["message"]
+
+
+def test_a_review_may_keep_up_to_400_clauses(client, db, ai_tables):
+    signed_in_admin(db, client)
+    version = upload(client)["version_id"]
+    clause = {"ref": "DEMO-01", "page_start": 1, "page_end": 1, "text": "Rule."}
+    assert client.put(f"{PATH}/{version}/review", json={"clauses": [clause] * 400}).status_code == 200
+    assert client.put(f"{PATH}/{version}/review", json={"clauses": [clause] * 401}).status_code == 422

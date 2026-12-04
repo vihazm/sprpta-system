@@ -249,7 +249,7 @@ export function PolicyVersions() {
             />
           </Field>
         </div>
-        <Field label="PDF file (up to 5 MB and 35 pages)" htmlFor="policy-file">
+        <Field label="PDF file (up to 10 MB and 35 pages)" htmlFor="policy-file">
           <input
             key={fileKey}
             id="policy-file"
