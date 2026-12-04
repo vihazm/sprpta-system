@@ -31,6 +31,7 @@ class Queues(BaseModel):
     drafts: int
     incomplete: int
     duplicates: int  # drafts and incomplete cases with an earlier case on the same bus still to be decided
+    portal_suggestions: int = 0  # suggestions and commendations sent through the portal, waiting for the check
 
 
 class WaitingCase(BaseModel):

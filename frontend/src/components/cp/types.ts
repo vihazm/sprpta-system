@@ -55,3 +55,28 @@ export type ComplaintFields = {
   categoryId: number;
   description: string;
 };
+
+// ---------------------------------------------------------------- suggestions and commendations
+
+export type SuggestionKind = "improvement" | "commendation";
+
+export type PortalSuggestion = {
+  id: number;
+  kind: SuggestionKind;
+  title: string;
+  details: string;
+  personNote: string | null; // who is praised, in the complainant's own words
+  submittedAt: string;
+  step: 1 | 2 | 3 | 4;
+  statusLabel: string;
+  outcome: "open" | "closed" | "not_accepted" | "accepted";
+  stepDates: (string | null)[];
+  canDelete: boolean; // only while Level 1 has not checked it yet
+};
+
+export type SuggestionFields = {
+  kind: SuggestionKind;
+  title: string;
+  details: string;
+  personNote: string;
+};

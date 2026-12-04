@@ -53,7 +53,11 @@ export function NeedsAttention({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[0.88rem] font-extrabold text-ink">{q.title}</span>
-                <span className="block text-[0.75rem] text-muted">{q.note}</span>
+                <span className="block text-[0.75rem] text-muted">
+                  {q.note}
+                  {q.kind === "portal" && summary && summary.suggestions > 0 &&
+                    ` · ${summary.suggestions} ${summary.suggestions === 1 ? "suggestion" : "suggestions"} too`}
+                </span>
               </span>
               <span className={`${bigNumber} text-[1.9rem]`}>{summary ? summary.queues[q.kind] : "–"}</span>
             </Link>

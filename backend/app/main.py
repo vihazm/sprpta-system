@@ -18,6 +18,7 @@ from app.api.routes import (
     auth,
     is_cases,
     cp_complaints,
+    cp_suggestions,
     l1_bus_lookup,
     l1_complaints,
     l1_daily_records,
@@ -58,6 +59,7 @@ app.include_router(auth.router)
 app.include_router(is_cases.router)
 app.include_router(portal_signup.router)
 app.include_router(cp_complaints.router)
+app.include_router(cp_suggestions.router)
 app.include_router(admin_dashboard.router)
 app.include_router(admin_system_health.router)
 app.include_router(admin_users.router)

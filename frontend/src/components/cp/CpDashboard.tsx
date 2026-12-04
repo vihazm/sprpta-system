@@ -3,13 +3,15 @@ import { Card, CardHeading, Chip, LinkButton, bigNumber, eyebrow, muted } from "
 import { formatToday } from "@/components/dashboard/dates";
 import { getSession } from "@/lib/session";
 import { Icon } from "@/components/dashboard/icons";
-import { fileUrl, loadComplaints } from "./api";
+import { fileUrl, loadComplaints, loadSuggestions } from "./api";
 import { isImage } from "./files";
 import { StepBar } from "./StepBar";
 import { formatDate, referenceText, statusTone, whatNext } from "./status";
-import type { PortalComplaint } from "./types";
+import { KIND_LABEL, suggestionTone } from "./suggestionStatus";
+import type { PortalComplaint, PortalSuggestion } from "./types";
 
 const RECENT = 5;
+const RECENT_SUGGESTIONS = 3;
 
 const TIPS = [
   "Give the vehicle number and the route. It helps staff find the right vehicle quickly.",
@@ -17,9 +19,10 @@ const TIPS = [
   "Describe one problem in each complaint, so each one can be handled on its own.",
 ];
 
-// The complainant's landing page (UI-CP-03): where their complaints stand, and a way to lodge a new one.
+// The complainant's landing page (UI-CP-03): where their complaints stand, a way to lodge a new one, and their
+// suggestions and commendations.
 export async function CpDashboard() {
-  const [user, result] = await Promise.all([getSession(), loadComplaints()]);
+  const [user, result, sent] = await Promise.all([getSession(), loadComplaints(), loadSuggestions()]);
   if (!user) return null; // the shell has already redirected unauthenticated visitors
 
   const complaints = result.ok ? result.data : [];
@@ -73,13 +76,13 @@ export async function CpDashboard() {
           <Card className="flex-[1.7_1_26rem]">
             <CardHeading
               title="Recent complaints"
-              action={<LinkButton href="/cp/complaints">See all</LinkButton>}
+              action={<LinkButton href="/cp/activity?tab=complaints">See all</LinkButton>}
             />
             <ul className="m-0 flex list-none flex-col p-0">
               {complaints.slice(0, RECENT).map((c) => (
                 <li key={c.id} className="border-t border-[#efe9eb]">
                   <Link
-                    href={`/cp/complaints?id=${c.id}`}
+                    href={`/cp/activity?tab=complaints&id=${c.id}`}
                     className="focus-ring flex items-center gap-3.5 rounded-lg px-1 py-3.5 transition-colors hover:bg-[#faf7f8]"
                   >
                     <span className="min-w-0 flex-1">
@@ -111,6 +114,8 @@ export async function CpDashboard() {
           <p className={`border-t border-[#efe9eb] pt-3 ${muted}`}>Updates about your complaints reach you by SMS or email.</p>
         </Card>
       </div>
+
+      <IdeasAndPraise suggestions={sent.ok ? sent.data : []} failed={!sent.ok} />
     </div>
   );
 }
@@ -151,7 +156,7 @@ function LatestUpdate({ complaint }: { complaint: PortalComplaint }) {
       <StepBar complaint={complaint} className="min-w-40 flex-[1_1_12rem]" />
       <Chip tone={statusTone(complaint)}>{complaint.statusLabel}</Chip>
       <Link
-        href={`/cp/complaints?id=${complaint.id}`}
+        href={`/cp/activity?tab=complaints&id=${complaint.id}`}
         className="focus-ring inline-flex h-[2.6rem] items-center rounded-[0.9rem] bg-field px-5 text-[0.85rem] font-bold text-slate-ink transition-colors hover:bg-[#e7e8eb]"
       >
         View
@@ -184,6 +189,57 @@ function LatestUpdate({ complaint }: { complaint: PortalComplaint }) {
           )}
         </ul>
       )}
+    </Card>
+  );
+}
+
+/** Suggestions and commendations: the latest few, and a way to send a new one. */
+function IdeasAndPraise({ suggestions, failed }: { suggestions: PortalSuggestion[]; failed: boolean }) {
+  return (
+    <Card>
+      <CardHeading
+        title="Ideas and praise"
+        subtitle="Suggest an improvement, or praise someone who served you well"
+        action={suggestions.length > 0 ? <LinkButton href="/cp/activity?tab=suggestions">See all</LinkButton> : undefined}
+      />
+      {failed && <p className={muted}>Your suggestions could not be loaded right now.</p>}
+      {suggestions.length > 0 && (
+        <ul className="m-0 flex list-none flex-col p-0">
+          {suggestions.slice(0, RECENT_SUGGESTIONS).map((s) => (
+            <li key={s.id} className="border-t border-[#efe9eb] first:border-t-0">
+              <Link
+                href={`/cp/activity?tab=suggestions&id=${s.id}`}
+                className="focus-ring flex items-center gap-3.5 rounded-lg px-1 py-3.5 transition-colors hover:bg-[#faf7f8]"
+              >
+                <span className="grid size-[2.2rem] flex-none place-items-center rounded-xl bg-[#fbeff2] text-crimson">
+                  <Icon name={s.kind === "commendation" ? "sparkle" : "bulb"} size={17} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[0.9rem] font-bold">{s.title}</span>
+                  <span className={`block ${muted}`}>
+                    {KIND_LABEL[s.kind]} · {formatDate(s.submittedAt)}
+                  </span>
+                </span>
+                <Chip tone={suggestionTone(s)}>{s.statusLabel}</Chip>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2.5">
+        <Link
+          href="/cp/new-suggestion"
+          className="focus-ring inline-flex h-11 items-center gap-2 rounded-[0.95rem] bg-field px-5 text-[0.88rem] font-bold text-slate-ink transition-colors hover:bg-[#e7e8eb]"
+        >
+          <Icon name="bulb" size={16} /> Suggest an improvement
+        </Link>
+        <Link
+          href="/cp/new-suggestion?kind=commendation"
+          className="focus-ring inline-flex h-11 items-center gap-2 rounded-[0.95rem] bg-field px-5 text-[0.88rem] font-bold text-slate-ink transition-colors hover:bg-[#e7e8eb]"
+        >
+          <Icon name="sparkle" size={16} /> Praise someone
+        </Link>
+      </div>
     </Card>
   );
 }

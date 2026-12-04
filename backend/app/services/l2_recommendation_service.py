@@ -1,6 +1,7 @@
 """The recommendation register as Level 2 sees it (UC-L2-08): read-only, since only Level 3 changes a status.
 
-Recommendations carry no area, so every officer sees all of them.
+Recommendations carry no area, so every officer sees all of them. A portal suggestion joins the register only once
+Level 1 has accepted it.
 """
 
 from sqlalchemy import func, or_, select
@@ -11,6 +12,7 @@ from app.models import ComplaintMedium, Person, Recommendation, User
 from app.schemas.l2_cases import RecommendationRow
 from app.schemas.l2_recommendations import RecommendationDetail, RecommendationPage
 from app.services.complaint_intake_service import ComplaintError
+from app.services.portal_suggestion_service import in_register
 
 PAGE_SIZE = 10
 
@@ -20,7 +22,7 @@ def _row(r: Recommendation) -> RecommendationRow:
 
 
 def latest(db: Session, *, limit: int) -> list[RecommendationRow]:
-    rows = db.scalars(select(Recommendation).order_by(Recommendation.created_at.desc(), Recommendation.id.desc()).limit(limit))
+    rows = db.scalars(select(Recommendation).where(in_register()).order_by(Recommendation.created_at.desc(), Recommendation.id.desc()).limit(limit))
     return [_row(r) for r in rows]
 
 
@@ -32,7 +34,7 @@ def list_recommendations(
     search: str,
     page: int,
 ) -> RecommendationPage:
-    base = []
+    base = [in_register()]
     if recommendation_type:
         base.append(Recommendation.recommendation_type == recommendation_type)
     term = search.strip()
@@ -67,7 +69,7 @@ def list_recommendations(
 
 
 def get_recommendation(db: Session, recommendation_id: int) -> RecommendationDetail:
-    r = db.get(Recommendation, recommendation_id)
+    r = db.scalar(select(Recommendation).where(Recommendation.id == recommendation_id, in_register()))
     if r is None:
         raise ComplaintError(404, "not_found", "That recommendation does not exist.")
     medium = db.get(ComplaintMedium, r.medium_id) if r.medium_id else None

@@ -1,7 +1,8 @@
-import type { PortalComplaint } from "./types";
+/** Anything followed in four steps: a complaint or a suggestion. */
+export type Progress = { step: 1 | 2 | 3 | 4; statusLabel: string };
 
-/** Four thin segments showing how far a complaint has come. Finished steps are green, the current one crimson. */
-export function StepBar({ complaint, className = "" }: { complaint: PortalComplaint; className?: string }) {
+/** Four thin segments showing how far a complaint or a suggestion has come. Finished steps are green, the current one crimson. */
+export function StepBar({ complaint, className = "" }: { complaint: Progress; className?: string }) {
   const finished = complaint.step === 4;
   return (
     <div

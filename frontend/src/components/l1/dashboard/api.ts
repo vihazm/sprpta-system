@@ -19,7 +19,7 @@ export async function loadDashboard(): Promise<ApiResult<DashboardSummary>> {
     day: { entered: number; forwarded: number; still_open: number };
     week_entered: number;
     month_entered: number;
-    queues: Record<QueueKind, number>;
+    queues: Record<QueueKind, number> & { portal_suggestions?: number };
     waiting: {
       id: number;
       reference_number: string | null;
@@ -35,7 +35,8 @@ export async function loadDashboard(): Promise<ApiResult<DashboardSummary>> {
     day: { entered: b.day.entered, forwarded: b.day.forwarded, stillOpen: b.day.still_open },
     weekEntered: b.week_entered,
     monthEntered: b.month_entered,
-    queues: b.queues,
+    queues: { portal: b.queues.portal, drafts: b.queues.drafts, incomplete: b.queues.incomplete, duplicates: b.queues.duplicates },
+    suggestions: b.queues.portal_suggestions ?? 0,
     byTarget: b.by_target,
     waiting: b.waiting.map(
       (w): WaitingCase => ({
