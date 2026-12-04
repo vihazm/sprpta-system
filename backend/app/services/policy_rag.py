@@ -221,8 +221,7 @@ def fee_amounts(clause_text: str) -> list[dict]:
         else:
             after = clause_text[match.end():match.end() + 80]
             end = ROW_END.search(after)
-            note = (after[:end.start()] if end else after[:60]).strip()
-        note = note.replace("ﬁ ", "fi").replace("ﬂ ", "fl")  # a PDF ligature that came out as "ﬁ rst"
+            note = re.split(r"\s+Column\s+I", after[:end.start()] if end else after[:60])[0].strip()
         note = note.replace("ﬁ ", "fi").replace("ﬂ ", "fl")  # a PDF ligature that came out as "ﬁ rst"
         if (shown, note) not in seen:
             seen.add((shown, note))
