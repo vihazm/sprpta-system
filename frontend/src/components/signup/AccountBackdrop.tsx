@@ -3,10 +3,11 @@ import type { ReactNode } from "react";
 import { LOGIN_BACKDROP } from "@/components/login/backdrop";
 
 // The page behind the complainant's account screens: the login photo, blurred and tinted crimson, with the card
-// in the middle and the authority's name under it.
+// in the middle and the authority's name under it. overflow-clip (not hidden): the enlarged photo is wider than the
+// screen, and a hidden overflow can still be scrolled by focusing the code boxes, which pushed the card off-centre.
 export function AccountBackdrop({ children }: { children: ReactNode }) {
   return (
-    <main className="relative isolate flex min-h-dvh flex-col items-center justify-center gap-[1.3rem] overflow-hidden bg-[#3a0a16] px-[2rem] py-[2.5rem] max-[899px]:px-[0.9rem] max-[899px]:py-[1.2rem]">
+    <main className="relative isolate flex min-h-dvh flex-col items-center justify-center gap-[1.3rem] overflow-clip bg-[#3a0a16] px-[2rem] py-[2.5rem] max-[899px]:px-[0.9rem] max-[899px]:py-[1.2rem]">
       <div aria-hidden="true" className="absolute inset-0 -z-10">
         <Image
           src={LOGIN_BACKDROP}
