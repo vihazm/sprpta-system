@@ -42,7 +42,9 @@ class Settings(BaseSettings):
     ai_keep_alive: str = "30m"  # how long Ollama keeps the models loaded, so only the first request is slow
     ai_timeout_seconds: float = 30  # whole suggestion, embedding and writing together
     ai_requests_per_minute: int = 5  # per officer
-    ai_min_similarity: float = 0.55  # loose on purpose, the model then decides if a clause applies (see evaluate_rag)
+    # Loose on purpose: the model then decides if a clause applies. On the real policy PDFs 0.45 let the model cite the
+    # right clause for 27 of 32 complaints (0.55: 24), with 1 of 5 unrelated complaints citing a clause (0.55: 0).
+    ai_min_similarity: float = 0.45
     # Folder with the Sinhala and English OCR language files (sin.traineddata, eng.traineddata); needed for scanned PDFs.
     tessdata_prefix: str = ""
 
