@@ -103,7 +103,7 @@ def test_with_no_complaints_everything_is_zero_and_the_lists_are_empty(client, w
         "day": {"entered": 0, "forwarded": 0, "still_open": 0},
         "week_entered": 0,
         "month_entered": 0,
-        "queues": {"portal": 0, "drafts": 0, "incomplete": 0, "duplicates": 0},
+        "queues": {"portal": 0, "drafts": 0, "incomplete": 0, "duplicates": 0, "portal_suggestions": 0},
         "by_target": {"driver": 0, "conductor": 0, "owner": 0, "bus_service": 0, "other": 0, "unclassified": 0},
         "waiting": [],
         "portal": [],
@@ -188,7 +188,7 @@ def test_the_queues_count_the_whole_level_one_team(client, db, world):
     add(db, by=world.other, status=ComplaintStatus.INCOMPLETE)
     add(db, by=None, status=ComplaintStatus.SUBMITTED)
     add(db, by=world.me, status=ComplaintStatus.REJECTED, rejection_type=RejectionType.SPAM, rejection_reason="Spam")
-    assert summary(client)["queues"] == {"portal": 1, "drafts": 2, "incomplete": 1, "duplicates": 0}
+    assert summary(client)["queues"] == {"portal": 1, "drafts": 2, "incomplete": 1, "duplicates": 0, "portal_suggestions": 0}
 
 
 def test_possible_duplicates_are_open_cases_with_an_earlier_case_on_the_same_bus_still_to_decide(client, db, world):
