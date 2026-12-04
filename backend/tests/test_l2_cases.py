@@ -216,8 +216,9 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
     assert response.status_code == 200, response.text
     result = response.json()
     assert result["status"] == "succeeded"
+    version_id = db.execute(text("SELECT id FROM rag_local_versions")).scalar_one()
     assert result["citations"] == [{
-        "ref": "DEMO-02", "document_key": "fictional-route", "version_label": "v1",
+        "version_id": version_id, "ref": "DEMO-02", "document_key": "fictional-route", "version_label": "v1",
         "page_start": 2, "page_end": 3, "text": clause_text,
     }]
     assert "0771234567" not in sent["prompt"] and "[phone]" in sent["prompt"]
@@ -226,6 +227,13 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
     assert db.execute(text("SELECT count(*) FROM ai_suggestion_clauses WHERE cited")).scalar_one() == 1
     outcome = db.scalar(select(AuditLog).where(AuditLog.action == "complaint.ai_suggestion"))
     assert outcome.complaint_id == complaint.id and outcome.actor_user_id == area.officer.id
+
+    pdf_path = f"{URL}/{complaint.id}/suggestion-demo/{result['suggestion_id']}/policies/{version_id}"
+    pdf = client.get(pdf_path)
+    assert pdf.status_code == 200 and pdf.content == b"x" and pdf.headers["content-type"] == "application/pdf"
+    assert pdf.headers["content-disposition"].startswith("inline")
+    assert client.get(pdf_path.replace(f"/policies/{version_id}", f"/policies/{version_id + 1}")).status_code == 404
+    assert client.get(f"{URL}/{complaint.id}/suggestion-demo/999999/policies/{version_id}").status_code == 404
 
     followed_path = f"{URL}/{complaint.id}/suggestion-demo/{result['suggestion_id']}/followed"
     assert client.put(followed_path, json={"followed": True}).status_code == 200
@@ -245,6 +253,10 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
         l3_result = client.post(l3_path)
     assert l3_result.status_code == 200, l3_result.text
     assert l3_result.json()["citations"] == result["citations"]
+    l3_pdf = f"/api/l3/cases/{complaint.id}/suggestion-demo/{{}}/policies/{version_id}"
+    assert client.get(l3_pdf.format(l3_result.json()["suggestion_id"])).content == b"x"
+    # only the officer who asked for a suggestion opens the policies it cited
+    assert client.get(l3_pdf.format(result["suggestion_id"])).status_code == 404
     # the chairman did not ask for the officer's suggestion, so cannot answer for them
     assert client.put(
         f"/api/l3/cases/{complaint.id}/suggestion-demo/{result['suggestion_id']}/followed", json={"followed": False},
