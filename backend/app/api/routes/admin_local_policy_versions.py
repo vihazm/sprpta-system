@@ -251,4 +251,4 @@ def retrieve_active_clauses(body: RetrievalQuery, db: Database):
         vector, = ai_adapter.embed([body.complaint])
     except ai_adapter.AiUnavailable as exc:
         raise error(503, "embedding_unavailable", "Local embedding service unavailable.") from exc
-    return {"clauses": policy_rag.find_clauses(db, vector, limit=5)}
+    return {"clauses": policy_rag.find_clauses(db, vector, limit=5, complaint=body.complaint)}

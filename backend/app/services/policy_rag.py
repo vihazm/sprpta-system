@@ -4,6 +4,7 @@ Only clauses of ACTIVE, approved policy versions are searched.
 """
 
 import json
+import math
 import re
 
 from sqlalchemy import text
@@ -14,6 +15,10 @@ from app.services import ai_adapter
 from app.services.pii import strip_pii
 
 CLAUSE_LIMIT = 3
+CANDIDATES = 20  # clauses fetched by meaning, then re-ordered by shared wording
+KEYWORD_WEIGHT = 0.5
+STOP_WORDS = frozenset("this that with from have were been when they them their there which would should shall will "
+                       "than into also only more such some very what does about while where".split())
 
 
 SYSTEM_PROMPT = (
@@ -40,7 +45,32 @@ class SuggestionRateLimited(Exception):
     """The officer asked for too many suggestions within a minute."""
 
 
-def find_clauses(db: Session, vector: list[float], limit: int = CLAUSE_LIMIT) -> list[dict]:
+def _words(text_: str) -> set[str]:
+    return {word for word in re.findall(r"[a-z]{4,}", text_.lower()) if word not in STOP_WORDS}
+
+
+def rerank(complaint: str, clauses: list[dict]) -> list[dict]:
+    """Order candidates by meaning plus shared wording (English words; Sinhala complaints keep the meaning order).
+
+    Meaning alone ranks short, generic table rows ("Non-availability of the log sheet in the bus") above the clause that
+    names the exact thing the complaint is about. A word that few candidates contain counts more than a common one.
+    """
+    wanted = _words(complaint)
+    if not wanted or len(clauses) < 2:
+        return clauses
+    words = [_words(clause["clause_text"]) for clause in clauses]
+    weight = {word: math.log((len(clauses) + 1) / (1 + sum(word in seen for seen in words))) + 1 for word in wanted}
+    total = sum(weight.values())
+
+    def score(position: int) -> float:
+        shared = sum(weight[word] for word in wanted & words[position]) / total
+        return clauses[position]["similarity"] + KEYWORD_WEIGHT * shared
+
+    return [clauses[position] for position in sorted(range(len(clauses)), key=lambda i: -score(i))]
+
+
+def find_clauses(db: Session, vector: list[float], limit: int = CLAUSE_LIMIT, complaint: str | None = None) -> list[dict]:
+    """The best `limit` clauses. With the complaint text, the closest candidates are re-ordered by shared wording."""
     rows = db.execute(
         text("""
             SELECT v.id AS version_id, v.document_key, v.version_label, v.filename,
@@ -52,10 +82,11 @@ def find_clauses(db: Session, vector: list[float], limit: int = CLAUSE_LIMIT) ->
             ORDER BY c.embedding <=> CAST(:query AS vector), v.id, c.position
             LIMIT :limit
             """),
-        {"query": json.dumps(vector), "minimum": settings.ai_min_similarity, "limit": limit},
+        {"query": json.dumps(vector), "minimum": settings.ai_min_similarity,
+         "limit": max(limit, CANDIDATES) if complaint else limit},
     ).mappings().all()
-    return [dict(row) for row in rows]
-
+    found = [dict(row) for row in rows]
+    return rerank(complaint, found)[:limit] if complaint else found
 
 
 def write_suggestion(
@@ -72,7 +103,7 @@ def write_suggestion(
         "required": ["suggestion", "cited"],
     }
     listing = "\n".join(
-        f"{clause_id} ({clause['ref']}): {clause['clause_text']}" for clause_id, clause in zip(ids, clauses)
+        f"{clause_id} ({clause.get('document_key', 'policy')}, {clause['ref']}): {clause['clause_text']}" for clause_id, clause in zip(ids, clauses)
     )
     category_line = f"Category: {category}\n" if category else ""
     answer = ai_adapter.chat_json(
@@ -105,7 +136,7 @@ def request_suggestion(
     deadline = ai_adapter.new_deadline()
     safe_text = strip_pii(complaint_text)
     vector, = ai_adapter.embed([safe_text], deadline)
-    clauses = find_clauses(db, vector)
+    clauses = find_clauses(db, vector, complaint=safe_text)
     db.commit()  # end the read transaction so no connection is held while the model writes
     suggestion, cited = write_suggestion(safe_text, clauses, deadline, category) if clauses else ("", [])
     status = "succeeded" if cited else "no_relevant_clause"

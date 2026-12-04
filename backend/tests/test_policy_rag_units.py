@@ -64,3 +64,17 @@ def test_the_suggestion_language_is_stated_and_clause_ids_are_removed():
     system_prompt = chat.call_args.args[0][0]["content"]
     assert "Sinhala script" in system_prompt and "{language}" not in system_prompt
     assert "written in English" in policy_rag.prompt_for("The bus had no route number.")
+
+
+def test_rerank_puts_the_clause_that_names_the_complaint_first():
+    generic = {"clause_text": "Non-availability of the log sheet in the bus.", "similarity": 0.72}
+    exact = {"clause_text": "The driver shall not use a mobile telephone while driving the omnibus.", "similarity": 0.61}
+    other = {"clause_text": "Failure to keep the permit label in the bus.", "similarity": 0.60}
+    ranked = policy_rag.rerank("The driver was using a mobile telephone while driving.", [generic, exact, other])
+    assert ranked[0] is exact and len(ranked) == 3
+
+
+def test_rerank_keeps_the_order_when_there_are_no_english_words_to_compare():
+    first, second = {"clause_text": "Rule one.", "similarity": 0.7}, {"clause_text": "Rule two.", "similarity": 0.6}
+    assert policy_rag.rerank("බස් රථයේ ටිකට් දුන්නේ නැහැ.", [first, second]) == [first, second]
+    assert policy_rag.rerank("A ticket was missing.", [first]) == [first]
