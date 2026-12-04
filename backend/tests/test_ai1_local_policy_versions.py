@@ -138,3 +138,16 @@ def test_versioned_policy_review_and_retrieval(client, db, ai_tables):
     assert client.post(f"{path}/{versions[1]}/retire").status_code == 200
     assert client.post(f"{path}/{versions[1]}/retire").status_code == 409
     assert client.post(path + "/retrieval-demo", json=query).json()["clauses"] == []
+
+
+def test_a_list_run_into_one_line_is_split_at_its_next_sub_numbers_but_an_amount_is_not():
+    pages = ["6. Duties of the conductor: 6,1 Keep the licence. 6.2 { Issue a ticket. 6.4 Charge the approved fare, "
+             "never more than Rs. 6.50 per km.\n7. Passengers: 7.1 Buy a ticket."]
+    clauses = split_clauses(pages)
+    assert [clause["ref"] for clause in clauses] == ["6", "6.1", "6.2", "6.4", "7", "7.1"]
+    assert clauses[3]["text"] == "Charge the approved fare, never more than Rs. 6.50 per km."
+
+
+def test_blank_application_form_fields_are_dropped():
+    pages = ["1. Applicant\n1.1 Name in full :\n1.2 Address :\n2. The permit holder shall display the label."]
+    assert [clause["ref"] for clause in split_clauses(pages)] == ["1", "2"]
