@@ -26,6 +26,7 @@ PAGE_NUMBER = re.compile(r"^(?:page\s*)?\d+(?:\s*(?:of|/)\s*\d+)?$", re.IGNORECA
 GAZETTE_PAGE_TAG = re.compile(r"^\d{1,3}[A-Z]$")  # the "4A" or "18A" printed at the top of each gazette page
 FILL_IN_LINE = re.compile(r"[.…_\-]{4,}")  # "No.: ..........." on application forms
 OLD_FONT_WORD = re.compile(r"[A-Za-z][%;&^][A-Za-z]")  # "m%cd;dka;s%l": Sinhala typed in an old non-Unicode font
+FORM_FIELD = re.compile(r"^[^.]{0,50}\s:$")  # "Name in full :" on an application form: a label, a space and a colon, nothing after
 MAX_TEXT = 6000  # the longest clause the review page accepts
 UNREADABLE = "�"
 WORD = re.compile("[A-Za-z" + chr(0x0d80) + "-" + chr(0x0dff) + chr(0x0b80) + "-" + chr(0x0bff) + "]{2,}")  # a word in English, Sinhala or Tamil; a stray "00" is not a clause
@@ -88,6 +89,36 @@ def unique_refs(clauses: list[dict]) -> None:
         clause["ref"] = ref
 
 
+def peel_sub_clauses(clause: dict, text: str, page: int, clauses: list[dict]) -> dict:
+    """Add `text` to the clause, starting a new clause wherever the next sub-number of a numbered list begins.
+
+    Some PDFs run a whole list into one line: "6. Duties: 6,1 Keep the licence. 6.2 Issue a ticket. 6.3 ...". After
+    clause 6 (or 6.1) the next number is 6.1 to 6.4 (a number or two may be unreadable), written with a dot or a comma and
+    followed by a capital letter, so an amount such as "Rs. 6.50" is not mistaken for a heading.
+    """
+    while True:
+        major, _, minor = clause["ref"].partition(".")
+        if not major.isdigit() or not (minor.isdigit() or not minor):
+            break
+        low = int(minor or 0) + 1
+        minors = "|".join(str(number) for number in range(low, low + 4))
+        found = re.search(rf"(?<![\d.,])({major})\s?[.,]\s?({minors})(?!\d|[.,]\d)\s+(?=[A-Z{{(\"'])", text)
+        if not found:
+            break
+        clause["text"] = f"{clause['text']} {text[:found.start()]}".strip()
+        clauses.append(clause)
+        clause = {"ref": f"{found.group(1)}.{found.group(2)}", "page_start": page, "page_end": page, "text": ""}
+        text = text[found.end():]
+    clause["text"] = f"{clause['text']} {text}".strip()
+    clause["page_end"] = page
+    return clause
+
+
+def drop_form_fields(clauses: list[dict]) -> list[dict]:
+    """Remove blank application-form fields ("Name in full :"), which only add noise to a search."""
+    return [clause for clause in clauses if not FORM_FIELD.match(clause["text"])]
+
+
 def merge_tiny(clauses: list[dict]) -> list[dict]:
     """Join pieces that hold no words (a leftover amount or number) to the clause before them."""
     merged: list[dict] = []
@@ -117,17 +148,12 @@ def split_clauses(pages: list[str]) -> list[dict]:
             if heading:
                 if current and current["text"]:
                     clauses.append(current)
-                current = {
-                    "ref": heading["ref"],
-                    "page_start": page_number,
-                    "page_end": page_number,
-                    "text": (heading["text"] or "").strip(),
-                }
+                current = {"ref": heading["ref"], "page_start": page_number, "page_end": page_number, "text": ""}
+                current = peel_sub_clauses(current, (heading["text"] or "").strip(), page_number, clauses)
             elif current:
-                current["text"] = f"{current['text']} {line}".strip()
-                current["page_end"] = page_number
+                current = peel_sub_clauses(current, line, page_number, clauses)
     if current and current["text"]:
         clauses.append(current)
-    clauses = cap_length(merge_tiny(clauses))
+    clauses = cap_length(merge_tiny(drop_form_fields(clauses)))
     unique_refs(clauses)
     return clauses
