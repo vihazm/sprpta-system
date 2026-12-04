@@ -97,6 +97,8 @@ EXPECTED_COLUMNS = {
         "id", "recommendation_type", "status", "title", "details", "medium_id", "received_date",
         "subject_person_id", "entered_by_user_id", "status_changed_by_user_id", "status_changed_at",
         "verified_at", *TS,
+        # added by migration 0012: a suggestion sent from the portal, waiting for the Level 1 check
+        "complainant_account_id", "person_note", "checked_at", "rejected_at", "rejection_reason", "withdrawn_at",
     ],
     "message_templates": ["id", "message_type", "channel", "subject", "body", "is_active", "updated_by_user_id", *TS],
     "outbound_messages": [

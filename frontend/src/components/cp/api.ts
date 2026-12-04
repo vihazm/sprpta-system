@@ -1,5 +1,14 @@
 import { api, type ApiResult } from "@/lib/api-client";
-import type { ComplaintFields, Outcome, PortalAttachment, PortalComplaint, PortalOptions, PortalVehicle } from "./types";
+import type {
+  ComplaintFields,
+  Outcome,
+  PortalAttachment,
+  PortalComplaint,
+  PortalOptions,
+  PortalSuggestion,
+  PortalVehicle,
+  SuggestionFields,
+} from "./types";
 
 // The calls behind the complainant portal. The API speaks snake_case and the components camelCase, so the
 // conversion happens here and nowhere else.
@@ -122,4 +131,61 @@ export async function searchVehicles(text: string): Promise<ApiResult<PortalVehi
   return mapData(result, (rows) =>
     rows.map((v) => ({ vehicleNumber: v.vehicle_number, vehicleType: v.vehicle_type, areaId: v.area_id, areaName: v.area_name })),
   );
+}
+
+// ---------------------------------------------------------------- suggestions and commendations
+
+const SUGGESTIONS = "/api/cp/suggestions";
+
+type ApiSuggestion = {
+  id: number;
+  recommendation_type: PortalSuggestion["kind"];
+  title: string;
+  details: string;
+  person_note: string | null;
+  submitted_at: string;
+  step: PortalSuggestion["step"];
+  status_label: string;
+  outcome: PortalSuggestion["outcome"];
+  step_dates: (string | null)[];
+  can_delete: boolean;
+};
+
+function toSuggestion(s: ApiSuggestion): PortalSuggestion {
+  return {
+    id: s.id,
+    kind: s.recommendation_type,
+    title: s.title,
+    details: s.details,
+    personNote: s.person_note,
+    submittedAt: s.submitted_at,
+    step: s.step,
+    statusLabel: s.status_label,
+    outcome: s.outcome,
+    stepDates: s.step_dates,
+    canDelete: s.can_delete,
+  };
+}
+
+export async function loadSuggestions(): Promise<ApiResult<PortalSuggestion[]>> {
+  return mapData(await api<ApiSuggestion[]>(SUGGESTIONS), (rows) => rows.map(toSuggestion));
+}
+
+export async function submitSuggestion(fields: SuggestionFields): Promise<ApiResult<PortalSuggestion>> {
+  const commendation = fields.kind === "commendation";
+  const result = await api<ApiSuggestion>(SUGGESTIONS, {
+    method: "POST",
+    body: {
+      recommendation_type: fields.kind,
+      title: fields.title.trim(),
+      details: fields.details.trim(),
+      person_note: commendation ? fields.personNote.trim() || null : null,
+    },
+  });
+  return mapData(result, toSuggestion);
+}
+
+/** Deletes a suggestion Level 1 has not checked yet. The record itself stays in the database. */
+export function deleteSuggestion(id: number) {
+  return api<null>(`${SUGGESTIONS}/${id}`, { method: "DELETE" });
 }

@@ -1,17 +1,28 @@
 import { STEPS, formatDate } from "./status";
-import type { PortalComplaint } from "./types";
+import type { Progress } from "./StepBar";
 
-/** The four steps of one complaint, top to bottom: finished ones in green, the current one in crimson. */
-export function StatusTimeline({ complaint }: { complaint: PortalComplaint }) {
+type Step = { label: string; note: string };
+
+/**
+ * The four steps of one complaint (or suggestion, with its own `steps`), top to bottom: finished ones in green, the
+ * current one in crimson. A finished item names its last step by its own status, such as "Closed (not accepted)".
+ */
+export function StatusTimeline({
+  complaint,
+  steps = STEPS,
+}: {
+  complaint: Progress & { stepDates: (string | null)[] };
+  steps?: Step[];
+}) {
   const finished = complaint.step === 4;
   return (
     <ol className="m-0 list-none p-0">
-      {STEPS.map((step, i) => {
+      {steps.map((step, i) => {
         const n = i + 1;
         const done = n < complaint.step || finished;
         const current = n === complaint.step && !finished;
         const date = done || current ? formatDate(complaint.stepDates[i]) : "";
-        const label = n === 4 && complaint.outcome === "not_accepted" ? "Closed (not accepted)" : step.label;
+        const label = n === 4 && finished ? complaint.statusLabel : step.label;
         return (
           <li key={step.label} className="flex gap-[1rem]" aria-current={current ? "step" : undefined}>
             <div className="flex w-[2.1rem] flex-none flex-col items-center">
@@ -26,7 +37,7 @@ export function StatusTimeline({ complaint }: { complaint: PortalComplaint }) {
               >
                 {done ? "✓" : n}
               </span>
-              {n < STEPS.length && (
+              {n < steps.length && (
                 <span className={`min-h-[2rem] w-[3px] flex-1 rounded-full ${done ? "bg-emerald-700" : "bg-[#e5e1e3]"}`} />
               )}
             </div>
