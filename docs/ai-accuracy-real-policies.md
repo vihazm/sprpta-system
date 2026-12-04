@@ -90,3 +90,27 @@ Remaining misses: the fare-overcharge complaint (the right clause, 1998 regulati
 an unauthorised stop, a surcharge question, and three where the right clause is not in the top 3 (a Sinhala footboard
 complaint, the pregnant-woman seat, a dirty bus). Next ideas: a stronger chat model, more complaints in the test set (32 is
 small: one complaint is about 3 points), and checking by hand whether complaints marked wrong were actually answered well.
+
+## Threshold, other trials, reasons and the fee fix (2026-12-04)
+
+All on the same 37 complaints and the 7 active documents.
+
+| Trial | Cited a right clause | Unrelated complaints with a clause | Decision |
+|---|---|---|---|
+| Similarity threshold 0.55 (before) | 24 / 32 | 0 / 5 | |
+| Threshold 0.50 | 25 / 32 | 1 / 5 | |
+| **Threshold 0.45** | **27 / 32 (84%)** | 1 / 5 | **Adopted** (`AI_MIN_SIMILARITY`): the model decides whether a clause applies |
+| Query rewriting (complaint and its rewrite) | 26 / 32 at top 3 | 4 / 5 | Rejected: the model invented regulation numbers |
+| One-line summary of each clause, embedded | 23 / 32 at top 3 (24 without) | | Rejected: 55 minutes to write 593 summaries and no gain |
+| Sinhala legacy-font conversion | | | Not useful: that font is only the gazette header (about 4% of the text) |
+| Re-reading the scans with OCR | 26 / 32 | 2 / 5 | Not adopted: the text is cleaner but the retrieval is worse |
+| A reason for each cited clause ("Why it applies") | 26 / 32 | 1 / 5 | Kept: the one complaint that changed was a model time-out, run alone it cited the right clause |
+
+A suggestion with reasons takes 20-28 seconds on the RTX 4050 (6 GB), so `AI_TIMEOUT_SECONDS` is now 60.
+
+**Fines were missing from the index.** The splitter dropped every line that appeared on half of the pages, and a fee table
+repeats "1000.00" and "above offence for the first time" on many pages, so clauses such as offence 24 (smoking: Rs. 1,000,
+3,000 and 5,000) had no amounts. Only lines at the top or bottom of a page count as running headers now. After uploading the
+corrected offences document, retrieval recall (no model) is 26 / 32 instead of 27 / 32: the clauses are longer, so one
+complaint moved out of the top 3. Not yet tried: leaving the amounts and the repeated "Administrative Service Fee which may be
+levied" wording out of the text that is embedded (it would stay in the stored clause).
