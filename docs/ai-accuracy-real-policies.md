@@ -1,0 +1,43 @@
+# AI accuracy on the 10 real policy PDFs
+
+Measured with `python -m app.scripts.evaluate_policies <pdf folder>` (from `backend`, needs Ollama). No database is used:
+the PDFs are split with the upload splitter (720 clauses), embedded with bge-m3, and ranked as `policy_rag.find_clauses`
+does (threshold 0.55, top 3). `gemma3:12b` then writes the suggestion with `policy_rag.write_suggestion`.
+
+Test set: 37 complaints written by hand (English and Sinhala): 32 that a clause answers and 5 that no clause answers.
+A clause counts as right when it comes from an accepted document and contains the expected wording (checked by wording, not
+by clause number, because the splitter numbers table rows differently from the gazette).
+
+## Result (first run, 2026-12-04)
+
+| Measure | Result |
+|---|---|
+| Right clause ranked first | 9 / 32 (28%) |
+| Right clause in the top 3 (retrieval recall) | 20 / 32 (63%) |
+| Model cited a right clause | 18 / 32 (56%) |
+| Model cited only other clauses | 12 / 32 |
+| Model cited nothing | 2 / 32 |
+| Unrelated complaints: no clause cited (correct) | 5 / 5 |
+| Unrelated complaints that still passed the 0.55 threshold | 5 / 5 |
+
+In all 12 retrieval misses a right clause exists in the index (rank 4 to 137 of 720), so the splitter did not lose them.
+
+## What goes wrong
+
+1. **Short generic table rows act as magnets.** "Non-availability of the log sheet in the bus." (doc 10) is in the top 3 for
+   almost every bus complaint, even an umbrella. The threshold 0.55 cannot separate relevant from unrelated (all 5 unrelated
+   complaints passed), so only the model's own refusal prevents false citations.
+2. **Long merged clauses score low.** The clause that answers "the conductor charged more than the fare" (doc 10, 6.6) is merged
+   with its neighbours and ranks 106th. Same for the ticket rule (rank 16) and bribes (rank 137).
+3. **The wrong document is cited.** Complaints about buses were answered with three-wheeler rows (uniform, loud noise, alcohol).
+4. **Model cites the best of a bad top 3.** In 4 cases it cited a plausible but wrong clause (running without a permit for an
+   unauthorised stop; the fare-table clause for a missing destination board).
+5. Two timetable complaints (11, 12) were cited to "Failure to make the departure of the trips on due time", which is
+   arguably right but is counted wrong by the strict wording check.
+
+## Honest reading
+
+The AI never cited a clause for an unrelated complaint (0/5), which is the safe direction. For real complaints it cites a
+right clause about half the time, so an officer must always check the cited text. Ideas to try next: tag each clause with its
+document title in the embedded text, hybrid keyword search, retrieve a larger top-k and let the model choose, and finer
+splitting of merged clauses.
