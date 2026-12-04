@@ -66,3 +66,27 @@ vectors were made without the document name. The stored clause text is not chang
 Still not good enough: 4 of 32 complaints get no citation and 4 get a different clause, and the test set is small (32), so
 one complaint is about 3 points. Compare `python -m app.scripts.evaluate_policies <folder> --no-title --no-rerank`
 (the old behaviour) with the default run before trusting any further change.
+
+## After the splitter change and the upload of the 7 policies in use (2026-12-04)
+
+Measured on the 7 documents that are active in the database (2 Statute 1996, 3 offences 2024, 4 fees 2023, 6 three-wheelers,
+8 rules 2007, 9 driver and conductor regulations, 10 regulations 1998; 593 clauses). The splitter now separates a numbered list
+that was run into one line (6.1, 6.2, ...) and drops blank form fields.
+
+| Measure | Result |
+|---|---|
+| Right clause ranked first | 17 / 32 |
+| Right clause in the top 3 | 24 / 32 |
+| Model cited a right clause | 24 / 32 (75%) |
+| Model cited only other clauses | 5 / 32 |
+| Model cited nothing | 3 / 32 |
+| Unrelated complaints with a clause cited | 0 / 5 |
+
+Same 75% as before the splitter change, so on this small test set the splitter change did not show. Giving the model the top 6
+clauses instead of 3 did not help: the right clause was in the list for 25 / 32, but the model cited a right one in only
+22 / 32 (7 cited only other clauses). `CLAUSE_LIMIT` stays 3.
+
+Remaining misses: the fare-overcharge complaint (the right clause, 1998 regulations 6.6, is ranked low), bribes, loud radio,
+an unauthorised stop, a surcharge question, and three where the right clause is not in the top 3 (a Sinhala footboard
+complaint, the pregnant-woman seat, a dirty bus). Next ideas: a stronger chat model, more complaints in the test set (32 is
+small: one complaint is about 3 points), and checking by hand whether complaints marked wrong were actually answered well.
