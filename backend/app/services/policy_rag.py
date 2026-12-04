@@ -172,7 +172,8 @@ def request_suggestion(
         "suggestion": suggestion or None,
         "citations": [
             {
-                "ref": clauses[i]["ref"], "document_key": clauses[i]["document_key"],
+                "version_id": clauses[i]["version_id"], "ref": clauses[i]["ref"],
+                "document_key": clauses[i]["document_key"],
                 "version_label": clauses[i]["version_label"], "page_start": clauses[i]["page_start"],
                 "page_end": clauses[i]["page_end"], "text": clauses[i]["clause_text"],
             }
@@ -191,3 +192,20 @@ def mark_followed(db: Session, officer_id: int, complaint_id: int, suggestion_id
             """),
         {"followed": followed, "id": suggestion_id, "complaint_id": complaint_id, "officer_id": officer_id},
     ).first() is not None
+
+
+def cited_policy_pdf(
+    db: Session, officer_id: int, complaint_id: int, suggestion_id: int, version_id: int
+) -> tuple[str, bytes] | None:
+    """The original PDF of a policy the officer's own suggestion cited, so they can read the clause in place."""
+    row = db.execute(
+        text("""
+            SELECT v.filename, v.pdf_bytes FROM ai_suggestions s
+            JOIN ai_suggestion_clauses c ON c.suggestion_id = s.id AND c.cited
+            JOIN rag_local_versions v ON v.id = c.version_id
+            WHERE s.id = :id AND s.complaint_id = :complaint_id AND s.requested_by = :officer_id AND v.id = :version_id
+            LIMIT 1
+            """),
+        {"id": suggestion_id, "complaint_id": complaint_id, "officer_id": officer_id, "version_id": version_id},
+    ).first()
+    return (row.filename, bytes(row.pdf_bytes)) if row else None

@@ -163,11 +163,29 @@ def mark_suggestion_followed(
     return record_followed(db, officer, complaint_id, suggestion_id, body)
 
 
+def cited_policy(
+    complaint_id: ComplaintId, suggestion_id: SuggestionId, version_id: OtherId,
+    officer: Principal = Depends(get_current_principal), db: Session = Depends(get_db),
+) -> Response:
+    found = policy_rag.cited_policy_pdf(db, officer.id, complaint_id, suggestion_id, version_id)
+    if found is None:
+        raise error(404, "not_found", "This suggestion did not cite that policy.")
+    filename, content = found
+    safe_name = "".join(ch for ch in filename if ch.isalnum() or ch in "._- ") or "policy.pdf"
+    return Response(content, media_type="application/pdf", headers={
+        # inline: opens in the browser's PDF viewer, which can jump to the cited page (#page=N)
+        "Content-Disposition": f'inline; filename="{safe_name}"',
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+    })
+
+
+CITED_POLICY = "/{complaint_id}/suggestion-demo/{suggestion_id}/policies/{version_id}"
 if settings.is_development:
     router.add_api_route("/{complaint_id}/suggestion-demo", request_suggestion_demo, methods=["POST"])
     router.add_api_route(
         "/{complaint_id}/suggestion-demo/{suggestion_id}/followed", mark_suggestion_followed, methods=["PUT"]
     )
+    router.add_api_route(CITED_POLICY, cited_policy, methods=["GET"])
 
 
 @router.post("/{complaint_id}/review", response_model=CaseDetail)
@@ -280,3 +298,4 @@ def request_escalated_suggestion_demo(
 l3_suggestion_router.add_api_route(
     "/{complaint_id}/suggestion-demo/{suggestion_id}/followed", mark_suggestion_followed, methods=["PUT"]
 )
+l3_suggestion_router.add_api_route(CITED_POLICY, cited_policy, methods=["GET"])
