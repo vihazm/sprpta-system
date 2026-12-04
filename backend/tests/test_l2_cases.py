@@ -187,12 +187,25 @@ def test_level_one_sees_the_areas_current_officer(client, db, area):
     assert complaint_intake_service._out(db, case).assigned_l2_name is None
 
 
+def _policy_pdf(clause_text: str) -> bytes:
+    """Three pages; the clause is on page 2, after an unrelated rule that shares its first words."""
+    import pymupdf
+
+    with pymupdf.open() as pdf:
+        for number in (1, 2, 3):
+            page = pdf.new_page()
+            if number == 2:
+                page.insert_text((50, 80), "The operator should keep the bus clean.")
+                page.insert_text((50, 110), clause_text)
+        return pdf.tobytes()
+
+
 def _active_policy(db, clause_text):
     """One active, approved policy version with a single clause whose embedding is the unit vector e1 (needs ai_tables)."""
     version_id = db.execute(text("""
         INSERT INTO rag_local_versions (document_key, version_label, filename, pdf_bytes, page_count, approved, status)
-        VALUES ('fictional-route', 'v1', 'policy.pdf', 'x', 3, true, 'active') RETURNING id
-        """)).scalar_one()
+        VALUES ('fictional-route', 'v1', 'policy.pdf', :pdf, 3, true, 'active') RETURNING id
+        """), {"pdf": _policy_pdf(clause_text)}).scalar_one()
     db.execute(text("""
         INSERT INTO rag_local_clauses (version_id, position, ref, page_start, page_end, clause_text, embedding)
         VALUES (:id, 1, 'DEMO-02', 2, 3, :text, CAST(:vector AS vector))
@@ -209,7 +222,8 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
 
     def fake_chat(messages, schema, deadline):
         sent["prompt"] = messages[-1]["content"]
-        return {"suggestion": "Check whether the route number was displayed.", "cited": ["C1"]}
+        return {"suggestion": "Check whether the route number was displayed.", "cited": ["C1"],
+                "reasons": ["The clause requires the route number (C1) to be displayed."]}
 
     with patch("app.services.ai_adapter.embed", return_value=[[1.0] + [0.0] * 1023]),             patch("app.services.ai_adapter.chat_json", side_effect=fake_chat):
         response = client.post(f"{URL}/{complaint.id}/suggestion-demo")
@@ -218,9 +232,11 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
     assert result["status"] == "succeeded"
     version_id = db.execute(text("SELECT id FROM rag_local_versions")).scalar_one()
     assert result["citations"] == [{
-        "version_id": version_id, "ref": "DEMO-02", "document_key": "fictional-route", "version_label": "v1",
-        "page_start": 2, "page_end": 3, "text": clause_text,
+        "version_id": version_id, "position": 1, "ref": "DEMO-02", "document_key": "fictional-route",
+        "version_label": "v1", "page_start": 2, "page_end": 3, "text": clause_text,
+        "reason": "The clause requires the route number to be displayed.",
     }]
+    assert result["considered"] == []
     assert "0771234567" not in sent["prompt"] and "[phone]" in sent["prompt"]
     saved = db.execute(text("SELECT status, request_text FROM ai_suggestions")).one()
     assert saved.status == "succeeded" and "0771234567" not in saved.request_text
@@ -228,12 +244,34 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
     outcome = db.scalar(select(AuditLog).where(AuditLog.action == "complaint.ai_suggestion"))
     assert outcome.complaint_id == complaint.id and outcome.actor_user_id == area.officer.id
 
-    pdf_path = f"{URL}/{complaint.id}/suggestion-demo/{result['suggestion_id']}/policies/{version_id}"
-    pdf = client.get(pdf_path)
-    assert pdf.status_code == 200 and pdf.content == b"x" and pdf.headers["content-type"] == "application/pdf"
+    assert db.execute(text("SELECT reason FROM ai_suggestion_clauses")).scalar_one() == result["citations"][0]["reason"]
+
+    clause_path = f"/api/l2/policies/{version_id}/clauses/1"
+    pdf = client.get(clause_path + "/pdf")
+    assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
     assert pdf.headers["content-disposition"].startswith("inline")
-    assert client.get(pdf_path.replace(f"/policies/{version_id}", f"/policies/{version_id + 1}")).status_code == 404
-    assert client.get(f"{URL}/{complaint.id}/suggestion-demo/999999/policies/{version_id}").status_code == 404
+    import pymupdf
+
+    with pymupdf.open(stream=pdf.content, filetype="pdf") as marked:
+        first, second = marked[0], marked[1]  # keep the pages alive while their notes are read
+        notes = [note.rect for note in second.annots()]
+        assert len(notes) == 1 and not list(first.annots())
+        # only the clause is marked, not the rule above it that also starts with "The operator should"
+        assert second.get_textbox(notes[0]).strip().startswith("The operator should display")
+    preview = client.get(clause_path + "/preview?page=2")
+    assert preview.status_code == 200 and preview.content.startswith(b"\x89PNG")
+    assert client.get(clause_path + "/preview?page=1").status_code == 404  # the clause is on pages 2-3
+    assert client.get(f"/api/l2/policies/{version_id}/clauses/2/pdf").status_code == 404
+
+    helpful = f"{URL}/{complaint.id}/suggestion-demo/{result['suggestion_id']}/clauses/{version_id}/1/helpful"
+    assert client.put(helpful, json={"helpful": True}).status_code == 200
+    assert db.execute(text("SELECT helpful FROM ai_suggestion_clauses")).scalar_one() is True
+    assert client.put(helpful.replace("/1/helpful", "/2/helpful"), json={"helpful": True}).status_code == 404
+
+    with patch("app.services.ai_adapter.embed", return_value=[[1.0] + [0.0] * 1023]):
+        found = client.post("/api/l2/policies/search", json={"query": "route number not shown"})
+    assert found.status_code == 200 and [c["ref"] for c in found.json()["clauses"]] == ["DEMO-02"]
+    assert client.post("/api/l2/policies/search", json={"query": "ab"}).status_code == 422
 
     followed_path = f"{URL}/{complaint.id}/suggestion-demo/{result['suggestion_id']}/followed"
     assert client.put(followed_path, json={"followed": True}).status_code == 200
@@ -253,10 +291,9 @@ def test_assigned_case_returns_a_cited_suggestion_and_records_it(client, db, are
         l3_result = client.post(l3_path)
     assert l3_result.status_code == 200, l3_result.text
     assert l3_result.json()["citations"] == result["citations"]
-    l3_pdf = f"/api/l3/cases/{complaint.id}/suggestion-demo/{{}}/policies/{version_id}"
-    assert client.get(l3_pdf.format(l3_result.json()["suggestion_id"])).content == b"x"
-    # only the officer who asked for a suggestion opens the policies it cited
-    assert client.get(l3_pdf.format(result["suggestion_id"])).status_code == 404
+    assert client.get(f"/api/l3/policies/{version_id}/clauses/1/pdf").status_code == 200
+    # only the officer who asked for a suggestion says whether its clauses helped
+    assert client.put(helpful.replace("/api/l2/", "/api/l3/"), json={"helpful": False}).status_code == 404
     # the chairman did not ask for the officer's suggestion, so cannot answer for them
     assert client.put(
         f"/api/l3/cases/{complaint.id}/suggestion-demo/{result['suggestion_id']}/followed", json={"followed": False},
@@ -280,6 +317,7 @@ def test_no_relevant_clause_and_ai_failures_are_reported_plainly(client, db, are
     with patch("app.services.ai_adapter.embed", return_value=[[1.0] + [0.0] * 1023]),             patch("app.services.ai_adapter.chat_json", return_value={"suggestion": "", "cited": []}):
         declined = client.post(path)  # the clause was close but the model judged it not to apply
     assert declined.json()["status"] == "no_relevant_clause"
+    assert [c["ref"] for c in declined.json()["considered"]] == ["DEMO-02"]  # still shown as checked
 
     with patch("app.services.ai_adapter.embed", side_effect=AiUnavailable("down")):
         assert client.post(path).status_code == 503
