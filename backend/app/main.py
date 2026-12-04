@@ -26,6 +26,7 @@ from app.api.routes import (
     l2_cases,
     l2_dashboard,
     l2_recommendations,
+    officer_policies,
     portal_signup,
 )
 from app.core.config import settings
@@ -77,6 +78,8 @@ app.include_router(l2_recommendations.router)
 if settings.is_development:
     app.include_router(admin_local_policy_versions.router)
     app.include_router(l2_cases.l3_suggestion_router)
+    app.include_router(officer_policies.l2_router)
+    app.include_router(officer_policies.l3_router)
 
 
 @app.get("/health")
