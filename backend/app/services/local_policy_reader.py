@@ -19,6 +19,9 @@ CLAUSE_START = re.compile(
 DOTTED_START = re.compile(
     r"^\s*(?P<ref>\d{1,3}(?:\.\d{1,2})+)(?<!\.00)(?:\s+(?P<text>(?=[A-Za-z(\"'\u0d80-\u0dff]).*)|\s*)$"
 )
+# "8, Temporary license" or "8," alone on a line: some tables print the row number with a comma. Only a short number
+# followed by a capital letter (or nothing) counts, so an amount such as "1,000.00" is never a heading.
+COMMA_START = re.compile(r"^\s*(?P<ref>\d{1,3}),(?:\s+(?P<text>[A-Z].*)|\s*)$")
 PAGE_NUMBER = re.compile(r"^(?:page\s*)?\d+(?:\s*(?:of|/)\s*\d+)?$", re.IGNORECASE)
 GAZETTE_PAGE_TAG = re.compile(r"^\d{1,3}[A-Z]$")  # the "4A" or "18A" printed at the top of each gazette page
 FILL_IN_LINE = re.compile(r"[.…_\-]{4,}")  # "No.: ..........." on application forms
@@ -29,7 +32,7 @@ WORD = re.compile("[A-Za-z" + chr(0x0d80) + "-" + chr(0x0dff) + chr(0x0b80) + "-
 
 
 def heading_of(line: str):
-    return CLAUSE_START.match(line) or DOTTED_START.match(line)
+    return CLAUSE_START.match(line) or DOTTED_START.match(line) or COMMA_START.match(line)
 
 
 def running_lines(pages: list[str]) -> set[str]:

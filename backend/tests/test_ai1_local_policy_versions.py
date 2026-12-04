@@ -39,6 +39,16 @@ def test_amounts_are_not_read_as_clause_numbers_and_stay_with_their_row():
     ]
 
 
+def test_a_row_number_with_a_comma_starts_a_clause_but_an_amount_does_not():
+    pages = ["7. Special tour licence fee 300.00\n8, Temporary licence (one day) 100.00\n9, Duplicate copy 1,000.00"]
+    clauses = split_clauses(pages)
+    assert [clause["ref"] for clause in clauses] == ["7", "8", "9"]
+    assert clauses[1]["text"] == "Temporary licence (one day) 100.00" and clauses[2]["text"] == "Duplicate copy 1,000.00"
+    alone = split_clauses(["7.\nSpecial tour licence\n300.00\n8,\nTemporary licence (one day)\n100.00"])
+    assert [(c["ref"], c["text"]) for c in alone] == [("7", "Special tour licence 300.00"),
+                                                      ("8", "Temporary licence (one day) 100.00")]
+
+
 def test_dotted_numbers_and_numbers_without_a_space_start_clauses():
     pages = ["2.1 The Authority shall act.\n2.2 It may refuse.\n3.1\nThe permit holder shall comply.\n9.In the instances where"]
     assert [clause["ref"] for clause in split_clauses(pages)] == ["2.1", "2.2", "3.1", "9"]
