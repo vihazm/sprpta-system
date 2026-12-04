@@ -41,3 +41,28 @@ The AI never cited a clause for an unrelated complaint (0/5), which is the safe 
 right clause about half the time, so an officer must always check the cited text. Ideas to try next: tag each clause with its
 document title in the embedded text, hybrid keyword search, retrieve a larger top-k and let the model choose, and finer
 splitting of merged clauses.
+
+## After the improvements (same 37 complaints, same day)
+
+Three changes: the document name is put in front of each clause when it is embedded (`embedding_text` in the admin
+route), the closest 20 clauses are re-ordered by shared wording (`policy_rag.rerank`), and the prompt names the document
+of each clause.
+
+| Measure | Before | Document name only | All three |
+|---|---|---|---|
+| Right clause ranked first | 9 / 32 | 20 / 32 | 19 / 32 |
+| Right clause in the top 3 | 20 / 32 | 23 / 32 | 24 / 32 |
+| Model cited a right clause | 18 / 32 (56%) | 22 / 32 (69%) | 24 / 32 (75%) |
+| Model cited only other clauses | 12 / 32 | 7 / 32 | 4 / 32 |
+| Unrelated complaints passing the 0.55 threshold | 5 / 5 | 2 / 5 | 2 / 5 |
+| Unrelated complaints with a clause cited | 0 / 5 | 0 / 5 | 0 / 5 |
+
+Re-ranking alone (no document name) also reached 24 / 32 cited, but 5 / 5 unrelated complaints still passed the
+threshold and 6 wrong clauses were cited, so the two changes are kept together.
+
+Policy versions indexed before this change must be indexed again (new draft, review, Index, Activate), because their stored
+vectors were made without the document name. The stored clause text is not changed.
+
+Still not good enough: 4 of 32 complaints get no citation and 4 get a different clause, and the test set is small (32), so
+one complaint is about 3 points. Compare `python -m app.scripts.evaluate_policies <folder> --no-title --no-rerank`
+(the old behaviour) with the default run before trusting any further change.

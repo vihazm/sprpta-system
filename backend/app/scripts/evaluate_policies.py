@@ -25,6 +25,7 @@ import numpy
 import pymupdf
 
 from app.core.config import settings
+from app.api.routes.admin_local_policy_versions import embedding_text
 from app.services import ai_adapter, policy_rag
 from app.services.local_policy_reader import split_clauses
 
@@ -81,7 +82,8 @@ def load_clauses(folder: Path) -> list[dict]:
         with pymupdf.open(path) as pdf:
             pages = [page.get_text() for page in pdf]
         for clause in split_clauses(pages):
-            clauses.append({"doc": int(number.group(1)), "ref": clause["ref"], "page_start": clause["page_start"],
+            clauses.append({"doc": int(number.group(1)), "document_key": re.sub(r"\s+", " ", path.stem.split(".", 1)[1]).strip(),
+                            "ref": clause["ref"], "page_start": clause["page_start"],
                             "clause_text": clause["text"]})
     return clauses
 
@@ -118,6 +120,8 @@ def main() -> None:
     parser.add_argument("folder", type=Path)
     parser.add_argument("--no-llm", action="store_true", help="measure retrieval only")
     parser.add_argument("--cache", type=Path, help="file that keeps the clause embeddings between runs")
+    parser.add_argument("--no-title", action="store_true", help="embed the clause text alone, without the document name")
+    parser.add_argument("--no-rerank", action="store_true", help="keep the meaning order, without the keyword re-order")
     parser.add_argument("--report", type=Path, help="write the per-complaint result as Markdown")
     args = parser.parse_args()
 
@@ -125,7 +129,8 @@ def main() -> None:
     print(f"{len(clauses)} clauses from {len({c['doc'] for c in clauses})} documents; "
           f"model={settings.ai_embedding_model} chat={settings.ai_chat_model} "
           f"threshold={settings.ai_min_similarity} top={policy_rag.CLAUSE_LIMIT}")
-    clause_vectors = unit(embed_all([c["clause_text"] for c in clauses], args.cache))
+    texts = [c["clause_text"] if args.no_title else embedding_text(c["document_key"], c["clause_text"]) for c in clauses]
+    clause_vectors = unit(embed_all(texts, args.cache))
     complaint_vectors = unit(numpy.array(ai_adapter.embed([c[0] for c in COMPLAINTS], time.monotonic() + 300)))
 
     totals = {"asked": 0, "top1": 0, "top3": 0, "cited_right": 0, "cited_only_wrong": 0, "no_cite": 0,
@@ -133,8 +138,9 @@ def main() -> None:
     lines = ["| # | Complaint | Result | Best clause |", "|---|---|---|---|"]
     for number, ((complaint, documents, pattern), vector) in enumerate(zip(COMPLAINTS, complaint_vectors), 1):
         scores = clause_vectors @ vector
-        order = [i for i in numpy.argsort(-scores) if scores[i] >= settings.ai_min_similarity][:policy_rag.CLAUSE_LIMIT]
+        order = [i for i in numpy.argsort(-scores) if scores[i] >= settings.ai_min_similarity][:policy_rag.CANDIDATES]
         found = [{**clauses[i], "similarity": float(scores[i])} for i in order]
+        found = (found if args.no_rerank else policy_rag.rerank(complaint, found))[:policy_rag.CLAUSE_LIMIT]
         # the same ranking without the threshold, to show how close a missed clause was
         best_overall = [clauses[i] for i in numpy.argsort(-scores)[:3]]
         cited: list[dict] = []
