@@ -90,7 +90,7 @@ body {
   }
 }
 
-/* ---------- Glide side panel (docs/design.md) ---------- */
+/* ---------- Glide side panel ---------- */
 .glide-panel { isolation: isolate; }
 .glide-panel::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1;

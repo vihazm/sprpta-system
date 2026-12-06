@@ -58,7 +58,7 @@ export function safeNextPath(next: string | null | undefined, role: Role): strin
   return roleForPath(next.split("?")[0]) === role ? next : null;
 }
 
-// `icon` is drawn by the Glide side panel (docs/design.md, section 9).
+// `icon` is drawn by the Glide side panel (the paths are in nav-icons.ts).
 export type NavItem = { label: string; href?: string; icon: NavIcon };
 
 // An item gets an href once its screen exists; until then it shows as "Soon".

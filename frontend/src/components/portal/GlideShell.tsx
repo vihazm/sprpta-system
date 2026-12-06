@@ -8,7 +8,7 @@ import { LogoutButton } from "./LogoutButton";
 import { Skeleton } from "./Skeleton";
 
 /**
- * The signed-in frame of the staff roles (docs/design.md): the crimson Glide side panel with the menu, the person
+ * The signed-in frame of the staff roles: the crimson Glide side panel with the menu, the person
  * and Log out, and the page beside it. The frame is on screen at once; only the parts that name the person wait
  * for the session, which is checked with the backend on every request.
  */

@@ -10,7 +10,7 @@ import { NAV_ICONS } from "./nav-icons";
 const FAST = ".26s cubic-bezier(.3,.7,.2,1)";
 const SLOW = ".5s cubic-bezier(.34,1.4,.5,1) .05s";
 
-/** The menu of the Glide side panel: a white pill that glides to the clicked item (docs/design.md, section 4). */
+/** The menu of the Glide side panel: a white pill that glides to the clicked item. */
 export function GlideNav({ role }: { role: Role }) {
   const items = NAV_ITEMS[role];
   const pathname = usePathname();
