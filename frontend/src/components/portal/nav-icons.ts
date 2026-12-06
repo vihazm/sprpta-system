@@ -1,4 +1,4 @@
-// The icons of the Glide side panel (docs/design.md, section 9). Each is one path on a 24 x 24 grid, so the panel
+// The icons of the Glide side panel. Each is one path on a 24 x 24 grid, so the panel
 // can draw it with pathLength="1" when its link becomes the current one.
 
 export const NAV_ICONS = {

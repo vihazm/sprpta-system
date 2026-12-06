@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 
-// The faint bus routes behind the menu (docs/design.md, 6.2): the path, how fast its dashes drift, and the lap
+// The faint bus routes behind the menu: the path, how fast its dashes drift, and the lap
 // time and start offset of the dot that travels along it.
 const ROUTES = [
   { d: "M-20 470 C 80 420, 150 560, 290 500", drift: "6s", lap: "9s", begin: "0s" },
