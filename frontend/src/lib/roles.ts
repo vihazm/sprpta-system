@@ -2,6 +2,8 @@
 // Safe to import from server and client code. The backend remains the real
 // authority on who may do what; this only shapes the interface.
 
+import type { NavIcon } from "@/components/portal/nav-icons";
+
 export type Role = "l1" | "l2" | "l3" | "admin" | "implementing_staff" | "cp";
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -56,54 +58,55 @@ export function safeNextPath(next: string | null | undefined, role: Role): strin
   return roleForPath(next.split("?")[0]) === role ? next : null;
 }
 
-export type NavItem = { label: string; href?: string };
+// `icon` is drawn by the Glide side panel (docs/design.md, section 9).
+export type NavItem = { label: string; href?: string; icon: NavIcon };
 
 // An item gets an href once its screen exists; until then it shows as "Soon".
 export const NAV_ITEMS: Record<Role, NavItem[]> = {
   cp: [
-    { label: "Dashboard", href: "/cp/dashboard" },
-    { label: "New complaint", href: "/cp/new-complaint" },
-    { label: "New suggestion", href: "/cp/new-suggestion" },
-    { label: "My activity", href: "/cp/activity" },
+    { label: "Dashboard", href: "/cp/dashboard", icon: "dashboard" },
+    { label: "New complaint", href: "/cp/new-complaint", icon: "newDocument" },
+    { label: "New suggestion", href: "/cp/new-suggestion", icon: "bulb" },
+    { label: "My activity", href: "/cp/activity", icon: "list" },
   ],
-  implementing_staff: [{ label: "Case search", href: "/is/cases" }],
+  implementing_staff: [{ label: "Case search", href: "/is/cases", icon: "search" }],
   l1: [
-    { label: "Dashboard", href: "/l1/dashboard" },
-    { label: "My Complaints", href: "/l1/complaints" },
-    { label: "Portal submissions", href: "/l1/portal-submissions" },
-    { label: "New complaint", href: "/l1/new-complaint" },
-    { label: "New recommendation", href: "/l1/new-recommendation" },
-    { label: "Bus & permit lookup", href: "/l1/bus-lookup" },
+    { label: "Dashboard", href: "/l1/dashboard", icon: "dashboard" },
+    { label: "My Complaints", href: "/l1/complaints", icon: "complaints" },
+    { label: "Portal submissions", href: "/l1/portal-submissions", icon: "inbox" },
+    { label: "New complaint", href: "/l1/new-complaint", icon: "newDocument" },
+    { label: "New recommendation", href: "/l1/new-recommendation", icon: "bulb" },
+    { label: "Bus & permit lookup", href: "/l1/bus-lookup", icon: "bus" },
   ],
   l2: [
-    { label: "Dashboard", href: "/l2/dashboard" },
-    { label: "Cases", href: "/l2/cases" },
-    { label: "Recommendations", href: "/l2/recommendations" },
+    { label: "Dashboard", href: "/l2/dashboard", icon: "dashboard" },
+    { label: "Cases", href: "/l2/cases", icon: "cases" },
+    { label: "Recommendations", href: "/l2/recommendations", icon: "bulb" },
   ],
   l3: [
-    { label: "Dashboard", href: "/l3/dashboard" },
-    { label: "Statistics" },
-    { label: "Escalated cases" },
+    { label: "Dashboard", href: "/l3/dashboard", icon: "dashboard" },
+    { label: "Statistics", icon: "chart" },
+    { label: "Escalated cases", icon: "escalate" },
     ...(process.env.NODE_ENV === "development"
-      ? [{ label: "AI suggestion demo", href: "/l3/suggestion-demo" }]
+      ? [{ label: "AI suggestion demo", href: "/l3/suggestion-demo", icon: "bulb" as const }]
       : []),
-    { label: "Recommendations" },
-    { label: "Reports" },
-    { label: "Audit trail" },
-    { label: "Ratings" },
-    { label: "Appeals" },
+    { label: "Recommendations", icon: "bulb" },
+    { label: "Reports", icon: "report" },
+    { label: "Audit trail", icon: "clock" },
+    { label: "Ratings", icon: "star" },
+    { label: "Appeals", icon: "scales" },
   ],
   admin: [
-    { label: "Dashboard", href: "/admin/dashboard" },
-    { label: "Users", href: "/admin/users" },
-    { label: "Master data", href: "/admin/master-data" },
-    { label: "Message templates", href: "/admin/message-templates" },
+    { label: "Dashboard", href: "/admin/dashboard", icon: "dashboard" },
+    { label: "Users", href: "/admin/users", icon: "users" },
+    { label: "Master data", href: "/admin/master-data", icon: "database" },
+    { label: "Message templates", href: "/admin/message-templates", icon: "message" },
     process.env.NODE_ENV === "development"
-      ? { label: "Policy documents", href: "/admin/policies" }
-      : { label: "Policy documents" },
-    { label: "Settings", href: "/admin/settings" },
-    { label: "System health", href: "/admin/system-health" },
-    { label: "Usage logs", href: "/admin/usage-logs" },
-    { label: "Statistics and reports", href: "/admin/statistics" },
+      ? { label: "Policy documents", href: "/admin/policies", icon: "book" }
+      : { label: "Policy documents", icon: "book" },
+    { label: "Settings", href: "/admin/settings", icon: "sliders" },
+    { label: "System health", href: "/admin/system-health", icon: "pulse" },
+    { label: "Usage logs", href: "/admin/usage-logs", icon: "clock" },
+    { label: "Statistics and reports", href: "/admin/statistics", icon: "chart" },
   ],
 };
