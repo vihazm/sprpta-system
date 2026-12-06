@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { signOut } from "@/lib/auth-client";
 
-/** The outlined Log out button of the Glide side panel (docs/design.md, 5.3). */
+/** The outlined Log out button of the Glide side panel. */
 export function LogoutButton() {
   const [busy, setBusy] = useState(false);
   return (
