@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { PortalShell } from "@/components/portal/PortalShell";
+import { GlideShell } from "@/components/portal/GlideShell";
 
 // System administrator area. Everything under /admin requires the "admin" role.
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  return <PortalShell role="admin">{children}</PortalShell>;
+  return <GlideShell role="admin">{children}</GlideShell>;
 }
