@@ -77,6 +77,29 @@ export function GlideNav({ role }: { role: Role }) {
   );
 }
 
+/**
+ * The menu as it looks before the address is known: the same items, none marked. The address is only known when a
+ * page is requested (a case under Cases, say), so GlideNav waits in a Suspense and this is shown until then.
+ */
+export function GlideNavPlaceholder({ role }: { role: Role }) {
+  return (
+    <nav aria-label="Main" className="relative flex flex-col gap-[0.375rem] max-[899px]:flex-row max-[899px]:flex-wrap">
+      {NAV_ITEMS[role].map((item) => (
+        <span
+          key={item.label}
+          aria-disabled={item.href ? undefined : "true"}
+          className={`glide-link${item.href ? "" : " glide-soon"}`}
+          style={{ animation: "none" }}
+        >
+          <NavIcon d={NAV_ICONS[item.icon]} />
+          <span>{item.label}</span>
+          {item.href ? null : <span className="glide-tag">Soon</span>}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
 // `draw` gives the path pathLength="1", which lets the "on" item's icon redraw itself.
 function NavIcon({ d, draw }: { d: string; draw?: boolean }) {
   return (

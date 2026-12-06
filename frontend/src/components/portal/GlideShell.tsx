@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { ROLE_LABEL, type Role } from "@/lib/roles";
 import { requireRole } from "@/lib/session";
 import { AuthSync } from "./AuthSync";
-import { GlideNav } from "./GlideNav";
+import { GlideNav, GlideNavPlaceholder } from "./GlideNav";
 import { GlidePanel } from "./GlidePanel";
 import { LogoutButton } from "./LogoutButton";
 import { Skeleton } from "./Skeleton";
@@ -45,7 +45,9 @@ export function GlideShell({ role, children }: { role: Role; children: ReactNode
           </span>
         </div>
 
-        <GlideNav role={role} />
+        <Suspense fallback={<GlideNavPlaceholder role={role} />}>
+          <GlideNav role={role} />
+        </Suspense>
 
         <div className="mt-auto flex flex-col gap-[0.75rem] border-t border-white/15 px-[0.375rem] pb-[0.125rem] pt-[0.875rem] max-[899px]:flex-row max-[899px]:items-center max-[899px]:justify-between">
           <Suspense fallback={<PersonSkeleton />}>
