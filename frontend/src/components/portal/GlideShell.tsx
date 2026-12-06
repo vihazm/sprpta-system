@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { Suspense, type ReactNode } from "react";
 import { ROLE_LABEL, type Role } from "@/lib/roles";
 import { requireRole } from "@/lib/session";
@@ -17,33 +18,7 @@ export function GlideShell({ role, children }: { role: Role; children: ReactNode
     <div className="flex min-h-dvh gap-[1.375rem] bg-page p-[1.25rem] max-[899px]:flex-col max-[899px]:gap-[0.875rem] max-[899px]:p-[0.75rem]">
       <AuthSync />
       <GlidePanel>
-        <div className="flex items-center gap-[0.6875rem] px-[0.375rem] pb-[1.375rem] pt-[0.125rem]">
-          <span className="flex size-[2.5rem] flex-none items-center justify-center rounded-[0.8125rem] bg-white shadow-[0_0.625rem_1.375rem_-0.625rem_rgba(0,0,0,0.5)]">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#a8102f"
-              strokeWidth={1.9}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className="size-[1.4375rem]"
-            >
-              <rect x="4" y="3" width="16" height="14" rx="3" />
-              <path d="M4 11h16" />
-              <circle cx="8" cy="19.5" r="1.5" />
-              <circle cx="16" cy="19.5" r="1.5" />
-            </svg>
-          </span>
-          <span className="flex flex-col leading-[1.15]">
-            <span className="text-[1.0625rem] font-extrabold tracking-[0.04em]">SPRPTA</span>
-            <span className="min-h-[1.15em] text-[0.71875rem] font-semibold text-white/70">
-              <Suspense>
-                <Context role={role} />
-              </Suspense>
-            </span>
-          </span>
-        </div>
+        <Brand role={role} />
 
         <Suspense fallback={<GlideNavPlaceholder role={role} />}>
           <GlideNav role={role} />
@@ -57,6 +32,23 @@ export function GlideShell({ role, children }: { role: Role; children: ReactNode
         </div>
       </GlidePanel>
       <main className="min-w-0 flex-1">{children}</main>
+    </div>
+  );
+}
+
+// The top of the panel: the SPRPTA logo on a white card (its dark lettering would not read on crimson), and under
+// it where this person works.
+function Brand({ role }: { role: Role }) {
+  return (
+    <div className="flex flex-col gap-[0.625rem] pb-[1.375rem]">
+      <span className="flex items-center justify-center rounded-[1rem] bg-white px-[0.75rem] py-[0.5rem] shadow-[0_0.625rem_1.375rem_-0.625rem_rgba(0,0,0,0.5)]">
+        <Image src="/images/sprpta-logo.png" alt="SPRPTA" width={400} height={103} priority className="h-[2.75rem] w-auto" />
+      </span>
+      <span className="min-h-[1.15em] px-[0.375rem] text-[0.71875rem] font-semibold leading-[1.15] text-white/70">
+        <Suspense>
+          <Context role={role} />
+        </Suspense>
+      </span>
     </div>
   );
 }

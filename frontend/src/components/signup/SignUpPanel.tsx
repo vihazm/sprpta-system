@@ -1,4 +1,4 @@
-import { BrandTile } from "@/components/BrandTile";
+import Image from "next/image";
 
 const STEPS = [
   { label: "Submitted", note: "You lodge the complaint from your portal." },
@@ -16,14 +16,11 @@ export function SignUpPanel() {
         className="absolute -right-32 -top-32 size-[22rem] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.22),transparent_65%)]"
       />
 
-      <div className="relative flex items-center gap-[0.7rem]">
-        <span className="flex size-[2.6rem] flex-none items-center justify-center rounded-[0.8rem] bg-white">
-          <BrandTile size="1.9rem" />
+      <div className="relative flex items-center gap-[0.9rem]">
+        <span className="flex flex-none items-center rounded-[1rem] bg-white px-[0.75rem] py-[0.4rem]">
+          <Image src="/images/sprpta-logo.png" alt="SPRPTA" width={400} height={103} priority className="h-[2.6rem] w-auto" />
         </span>
-        <div className="leading-[1.2]">
-          <p className="m-0 text-[1.1rem] font-extrabold tracking-[0.04em]">SPRPTA</p>
-          <p className="m-0 text-[0.76rem] text-white/80 max-[599px]:hidden">Complaint &amp; Recommendation System</p>
-        </div>
+        <p className="m-0 text-[0.76rem] leading-[1.2] text-white/80 max-[599px]:hidden">Complaint &amp; Recommendation System</p>
       </div>
 
       <div className="relative">
