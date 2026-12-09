@@ -10,6 +10,7 @@ import type {
   DashboardData,
   DecisionAction,
   DecisionOutcome,
+  Level,
   RecommendationDetail,
   RecommendationPage,
   RecommendationRow,
@@ -21,8 +22,9 @@ import type {
 // conversion happens here and nowhere else.
 
 const CASES = "/api/l2/cases";
+const casesOf = (level: Level) => `/api/${level}/cases`; // the calls Level 2 and Level 3 share
 
-type CaseRowIn = {
+export type CaseRowIn = {
   id: number;
   reference_number: string;
   status: CaseStatus;
@@ -35,7 +37,7 @@ type CaseRowIn = {
   overdue: boolean;
 };
 
-type RecommendationIn = {
+export type RecommendationIn = {
   id: number;
   recommendation_type: RecommendationType;
   status: RecommendationStatus;
@@ -44,11 +46,11 @@ type RecommendationIn = {
   created_at: string;
 };
 
-function mapData<A, B>(result: ApiResult<A>, convert: (data: A) => B): ApiResult<B> {
+export function mapData<A, B>(result: ApiResult<A>, convert: (data: A) => B): ApiResult<B> {
   return result.ok ? { ok: true, data: convert(result.data) } : result;
 }
 
-function toRow(r: CaseRowIn): CaseRow {
+export function toRow(r: CaseRowIn): CaseRow {
   return {
     id: r.id,
     reference: r.reference_number,
@@ -63,7 +65,7 @@ function toRow(r: CaseRowIn): CaseRow {
   };
 }
 
-function toRecommendation(r: RecommendationIn): RecommendationRow {
+export function toRecommendation(r: RecommendationIn): RecommendationRow {
   return {
     id: r.id,
     type: r.recommendation_type,
@@ -73,6 +75,23 @@ function toRecommendation(r: RecommendationIn): RecommendationRow {
     createdAt: r.created_at,
   };
 }
+
+export type RecommendationDetailIn = RecommendationIn & {
+  details: string;
+  medium: string | null;
+  person: string | null;
+  entered_by: string;
+  status_changed_at: string | null;
+};
+
+export const toRecommendationDetail = (r: RecommendationDetailIn): RecommendationDetail => ({
+  ...toRecommendation(r),
+  details: r.details,
+  medium: r.medium,
+  person: r.person,
+  enteredBy: r.entered_by,
+  statusChangedAt: r.status_changed_at,
+});
 
 // ---------------------------------------------------------------- dashboard and list
 
@@ -268,8 +287,8 @@ function toDetail(c: CaseDetailIn): CaseDetail {
   };
 }
 
-export async function loadCase(id: number): Promise<ApiResult<CaseDetail>> {
-  return mapData(await api<CaseDetailIn>(`${CASES}/${id}`), toDetail);
+export async function loadCase(id: number, level: Level = "l2"): Promise<ApiResult<CaseDetail>> {
+  return mapData(await api<CaseDetailIn>(`${casesOf(level)}/${id}`), toDetail);
 }
 
 /** Opening a Forwarded case moves it to Under review; any other case comes back unchanged. */
@@ -280,21 +299,23 @@ export async function startReview(id: number): Promise<ApiResult<CaseDetail>> {
 export async function recordDecision(
   id: number,
   decision: { action: DecisionAction; outcome: DecisionOutcome; reasoning: string },
+  level: Level = "l2",
 ): Promise<ApiResult<CaseDetail>> {
-  return mapData(await api<CaseDetailIn>(`${CASES}/${id}/decision`, { method: "PUT", body: decision }), toDetail);
+  return mapData(await api<CaseDetailIn>(`${casesOf(level)}/${id}/decision`, { method: "PUT", body: decision }), toDetail);
 }
 
 export async function createSolutionDocument(
   id: number,
   document: { summary: string; solutionDetails: string },
+  level: Level = "l2",
 ): Promise<ApiResult<CaseDetail>> {
   const body = { summary: document.summary, solution_details: document.solutionDetails };
-  return mapData(await api<CaseDetailIn>(`${CASES}/${id}/solution-document`, { method: "POST", body }), toDetail);
+  return mapData(await api<CaseDetailIn>(`${casesOf(level)}/${id}/solution-document`, { method: "POST", body }), toDetail);
 }
 
 /** Approve the work the ground staff marked as done. This is what closes the case. */
-export async function approveCase(id: number): Promise<ApiResult<CaseDetail>> {
-  return mapData(await api<CaseDetailIn>(`${CASES}/${id}/approve`, { method: "POST" }), toDetail);
+export async function approveCase(id: number, level: Level = "l2"): Promise<ApiResult<CaseDetail>> {
+  return mapData(await api<CaseDetailIn>(`${casesOf(level)}/${id}/approve`, { method: "POST" }), toDetail);
 }
 
 export async function escalateCase(id: number, reason: string): Promise<ApiResult<CaseDetail>> {
@@ -302,17 +323,23 @@ export async function escalateCase(id: number, reason: string): Promise<ApiResul
 }
 
 /** Where the browser opens a file of the case: an attachment, or the solution document PDF. */
-export const attachmentUrl = (caseId: number, attachmentId: number) => `${CASES}/${caseId}/attachments/${attachmentId}`;
-export const solutionDocumentUrl = (caseId: number) => `${CASES}/${caseId}/solution-document`;
+export const attachmentUrl = (caseId: number, attachmentId: number, level: Level = "l2") =>
+  `${casesOf(level)}/${caseId}/attachments/${attachmentId}`;
+export const solutionDocumentUrl = (caseId: number, level: Level = "l2") => `${casesOf(level)}/${caseId}/solution-document`;
 
 // ---------------------------------------------------------------- recommendations
 
-export async function listRecommendations(query: {
-  type: RecommendationType | null;
-  status: RecommendationStatus | null;
-  search: string;
-  page: number;
-}): Promise<ApiResult<RecommendationPage>> {
+const recommendationsOf = (level: Level) => `/api/${level}/recommendations`; // the register Level 2 and Level 3 share
+
+export async function listRecommendations(
+  query: {
+    type: RecommendationType | null;
+    status: RecommendationStatus | null;
+    search: string;
+    page: number;
+  },
+  level: Level = "l2",
+): Promise<ApiResult<RecommendationPage>> {
   const params = new URLSearchParams({ page: String(query.page) });
   if (query.type) params.set("type", query.type);
   if (query.status) params.set("status", query.status);
@@ -323,7 +350,7 @@ export async function listRecommendations(query: {
     page: number;
     page_size: number;
     counts: Record<string, number>;
-  }>(`/api/l2/recommendations?${params}`);
+  }>(`${recommendationsOf(level)}?${params}`);
   return mapData(result, (b) => ({
     items: b.items.map(toRecommendation),
     total: b.total,
@@ -334,21 +361,5 @@ export async function listRecommendations(query: {
 }
 
 export async function loadRecommendation(id: number): Promise<ApiResult<RecommendationDetail>> {
-  const result = await api<
-    RecommendationIn & {
-      details: string;
-      medium: string | null;
-      person: string | null;
-      entered_by: string;
-      status_changed_at: string | null;
-    }
-  >(`/api/l2/recommendations/${id}`);
-  return mapData(result, (r) => ({
-    ...toRecommendation(r),
-    details: r.details,
-    medium: r.medium,
-    person: r.person,
-    enteredBy: r.entered_by,
-    statusChangedAt: r.status_changed_at,
-  }));
+  return mapData(await api<RecommendationDetailIn>(`${recommendationsOf("l2")}/${id}`), toRecommendationDetail);
 }

@@ -8,6 +8,9 @@ Overdue is a flag, never a status: a case is overdue when the time target of its
 calendar days from registration without the time it spent Incomplete. Decide-by applies until the solution document
 is created (the decision alone can still change), and close-by after that. When the ground staff mark the work
 done, the officer approves it and only then is the case Closed (MSG-3 goes out).
+
+Level 3 follows the same steps for the cases escalated to it (UC-L3-02), so the finder and the deciding check below
+depend on the officer's role. The Level 3 list and dashboard are in l3_case_service.
 """
 
 from datetime import datetime, timedelta
@@ -19,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.enums import ComplaintStatus, DecisionAction, DecisionOutcome, MessageType
+from app.core.roles import UserRole
 from app.core.timezone import LOCAL
 from app.models import (
     Area,
@@ -112,28 +116,37 @@ def _awaiting_decision():
     return Complaint.status.in_(DECIDING)
 
 
-def _due_at():
-    """When the time target of the case's current stage passes; empty once Level 2 has no target left.
+def due_at(level3: bool = False):
+    """When the time target of the case's current stage passes; empty when that level has no target for it.
 
-    An escalated case is Level 3's from then on, including after Level 3 decides it, so it carries no target here.
+    An escalated case is Level 3's from then on, including after Level 3 decides it. Level 2's targets therefore
+    stop at the escalation, and Level 3's (decide-by while Escalated, close-by after) apply to the cases it owns.
     """
+    deciding = Complaint.status == ComplaintStatus.ESCALATED if level3 else _awaiting_decision()
+    owned_after_decision = Complaint.escalated_at.is_not(None) if level3 else Complaint.escalated_at.is_(None)
     days = case(
-        (_awaiting_decision(), Severity.decide_days),
-        (and_(Complaint.status.in_(IMPLEMENTING), Complaint.escalated_at.is_(None)), Severity.close_days),
+        (deciding, Severity.decide_days),
+        (and_(Complaint.status.in_(IMPLEMENTING), owned_after_decision), Severity.close_days),
     )
     due = Complaint.registered_at + Complaint.paused_total + func.make_interval(0, 0, 0, days)
     return type_coerce(due, DateTime(timezone=True))
 
 
-def overdue():
+def overdue(level3: bool = False):
     """True for a case past the target of its current stage. Needs Severity joined. Also used by the statistics."""
-    return func.coalesce(_due_at() < func.now(), false())
+    return func.coalesce(due_at(level3) < func.now(), false())
 
 
-def _due_kind(c: Complaint) -> str | None:
+def due_kind(c: Complaint, level3: bool = False) -> str | None:
+    if c.status == ComplaintStatus.ESCALATED:
+        return "decide" if level3 else None
     if c.status in DECIDING:
         return "decide"
-    return "close" if c.status in IMPLEMENTING and c.escalated_at is None else None
+    return "close" if c.status in IMPLEMENTING and (c.escalated_at is not None) == level3 else None
+
+
+def is_level3(officer: Principal) -> bool:
+    return officer.role == UserRole.L3
 
 
 # ---------------------------------------------------------------- the officer's area
@@ -153,12 +166,18 @@ def _in_area(officer: Principal) -> list:
     return [Complaint.area_id == _area_id(officer), Complaint.status.in_(ROUTED)]
 
 
+def _scope(officer: Principal) -> list:
+    """What the officer may open: an area officer's area, or for Level 3 the cases escalated to it (decided or not)."""
+    return [Complaint.escalated_at.is_not(None)] if is_level3(officer) else _in_area(officer)
+
+
 def _find(db: Session, officer: Principal, complaint_id: int, *, lock: bool = False) -> Complaint:
-    """The case, if it belongs to the officer's area. Any other case is reported as missing."""
-    query = select(Complaint).where(Complaint.id == complaint_id, *_in_area(officer))
+    """The case, if the officer may open it. Any other case is reported as missing."""
+    query = select(Complaint).where(Complaint.id == complaint_id, *_scope(officer))
     complaint = db.scalar(query.with_for_update() if lock else query)
     if complaint is None:
-        raise ComplaintError(404, "not_found", "That case does not exist in your area.")
+        where = "escalated to you" if is_level3(officer) else "in your area"
+        raise ComplaintError(404, "not_found", f"That case does not exist {where}.")
     return complaint
 
 
@@ -182,7 +201,7 @@ def _counts(db: Session, conditions: list) -> dict[str, int]:
 
 
 def _rows(db: Session, conditions: list, *, sort: CaseSort, limit: int, offset: int = 0) -> list[CaseRow]:
-    due = _due_at()
+    due = due_at()
     order = (
         [overdue().desc(), due.asc().nulls_last(), Severity.rank, Complaint.id]
         if sort == "urgent"
@@ -206,11 +225,11 @@ def _rows(db: Session, conditions: list, *, sort: CaseSort, limit: int, offset: 
             vehicle_number=c.vehicle_number_entered,
             severity=severity_key(rank),
             forwarded_at=c.forwarded_at,
-            due_kind=_due_kind(c),
-            due_at=due_at,
-            overdue=due_at is not None and due_at < now,
+            due_kind=due_kind(c),
+            due_at=due,
+            overdue=due is not None and due < now,
         )
-        for c, rank, due_at in rows
+        for c, rank, due in rows
     ]
 
 
@@ -325,11 +344,12 @@ def _user_name(db: Session, user_id: int | None) -> str:
     return _name(db, User, user_id, "full_name") or "Unknown"
 
 
-def _earlier(db: Session, c: Complaint) -> list[EarlierCase]:
+def _earlier(db: Session, c: Complaint, *, level3: bool) -> list[EarlierCase]:
     """Earlier cases against the same vehicle or the same person, with what was decided.
 
     Only cases that reached Level 2 are listed (not drafts, incomplete or rejected ones). Drivers and conductors
     work across areas, so cases of other areas are listed too, as a summary only: the officer cannot open them.
+    Level 3 can open only the earlier cases that were escalated to it.
     """
     same = [Complaint.vehicle_id == c.vehicle_id]
     if c.subject_person_id:
@@ -355,7 +375,7 @@ def _earlier(db: Session, c: Complaint) -> list[EarlierCase]:
             status=e.status,
             registered_at=e.registered_at,
             area=area,
-            own_area=e.area_id == c.area_id,
+            own_area=e.escalated_at is not None if level3 else e.area_id == c.area_id,
             action=d.action if d else None,
             outcome=d.outcome if d else None,
         )
@@ -384,10 +404,10 @@ def _history(db: Session, complaint_id: int) -> list[HistoryEntry]:
     ]
 
 
-def _detail(db: Session, c: Complaint) -> CaseDetail:
+def case_detail(db: Session, c: Complaint, *, level3: bool = False) -> CaseDetail:
     severity = db.get(Severity, c.severity_id)
-    due_at = db.scalar(
-        select(_due_at()).select_from(Complaint).join(Severity, Severity.id == Complaint.severity_id).where(Complaint.id == c.id)
+    due = db.scalar(
+        select(due_at(level3)).select_from(Complaint).join(Severity, Severity.id == Complaint.severity_id).where(Complaint.id == c.id)
     )
     vehicle = db.get(Vehicle, c.vehicle_id) if c.vehicle_id else None
     history = _history(db, c.id)
@@ -414,9 +434,9 @@ def _detail(db: Session, c: Complaint) -> CaseDetail:
         reference_number=c.reference_number,
         status=c.status,
         severity=severity_key(severity.rank),
-        due_kind=_due_kind(c),
-        due_at=due_at,
-        overdue=due_at is not None and due_at < datetime.now(LOCAL),
+        due_kind=due_kind(c, level3),
+        due_at=due,
+        overdue=due is not None and due < datetime.now(LOCAL),
         subject=c.subject,
         description=c.description,
         category=_name(db, ComplaintCategory, c.category_id),
@@ -443,7 +463,7 @@ def _detail(db: Session, c: Complaint) -> CaseDetail:
         forwarded_at=c.forwarded_at,
         forwarded_by=forwarded.actor_name if forwarded else None,
         attachments=[AttachmentInfo.model_validate(a, from_attributes=True) for a in attachments],
-        earlier=_earlier(db, c),
+        earlier=_earlier(db, c, level3=level3),
         duplicates=[DuplicateDecision(reference_number=ref, link_type=link) for link, ref in duplicates],
         history=history,
         decision=DecisionOut(
@@ -484,7 +504,7 @@ def _detail(db: Session, c: Complaint) -> CaseDetail:
 
 
 def get_case(db: Session, officer: Principal, complaint_id: int) -> CaseDetail:
-    return _detail(db, _find(db, officer, complaint_id))
+    return case_detail(db, _find(db, officer, complaint_id), level3=is_level3(officer))
 
 
 # ---------------------------------------------------------------- moving it on
@@ -504,8 +524,9 @@ def _start_review(db: Session, officer: Principal, c: Complaint) -> None:
         _move(db, officer, c, ComplaintStatus.UNDER_REVIEW, "complaint.review")
 
 
-def _must_be_deciding(c: Complaint) -> None:
-    if c.status not in DECIDING:
+def _must_be_deciding(officer: Principal, c: Complaint) -> None:
+    deciding = (ComplaintStatus.ESCALATED,) if is_level3(officer) else DECIDING
+    if c.status not in deciding:
         raise ComplaintError(409, "not_deciding", "This case is past the decision step.")
 
 
@@ -514,13 +535,13 @@ def start_review(db: Session, officer: Principal, complaint_id: int) -> CaseDeta
     c = _find(db, officer, complaint_id, lock=True)
     _start_review(db, officer, c)
     db.commit()
-    return _detail(db, c)
+    return case_detail(db, c, level3=is_level3(officer))
 
 
 def record_decision(db: Session, officer: Principal, complaint_id: int, body: DecisionBody) -> CaseDetail:
     """Record the officer's decision (UC-L2-04). It can be changed until the solution document is created."""
     c = _find(db, officer, complaint_id, lock=True)
-    _must_be_deciding(c)
+    _must_be_deciding(officer, c)
     _start_review(db, officer, c)
     now = datetime.now(LOCAL)
     decision = db.scalar(select(CaseDecision).where(CaseDecision.complaint_id == c.id))
@@ -547,7 +568,7 @@ def record_decision(db: Session, officer: Principal, complaint_id: int, body: De
         },
     )
     db.commit()
-    return _detail(db, c)
+    return case_detail(db, c, level3=is_level3(officer))
 
 
 def create_solution_document(
@@ -555,7 +576,7 @@ def create_solution_document(
 ) -> CaseDetail:
     """Generate the PDF from the decision (UC-L2-05). The case moves to Awaiting implementation."""
     c = _find(db, officer, complaint_id, lock=True)
-    _must_be_deciding(c)
+    _must_be_deciding(officer, c)
     decision = db.scalar(select(CaseDecision).where(CaseDecision.complaint_id == c.id))
     if decision is None:
         raise ComplaintError(409, "no_decision", "Record the decision before creating the solution document.")
@@ -605,7 +626,7 @@ def create_solution_document(
         file.unlink(missing_ok=True)  # no row points at the file, so do not leave it behind
         raise
     messaging_service.send_case_message(db, c, MessageType.DECIDED, solution_text=document.solution_details)
-    return _detail(db, c)
+    return case_detail(db, c, level3=is_level3(officer))
 
 
 def approve(db: Session, officer: Principal, complaint_id: int) -> CaseDetail:
@@ -626,7 +647,7 @@ def approve(db: Session, officer: Principal, complaint_id: int) -> CaseDetail:
     _move(db, officer, c, ComplaintStatus.CLOSED, "implementation.approve")
     db.commit()
     messaging_service.send_case_message(db, c, MessageType.CLOSED)
-    return _detail(db, c)
+    return case_detail(db, c, level3=is_level3(officer))
 
 
 def escalate(db: Session, officer: Principal, complaint_id: int, body: EscalateBody) -> CaseDetail:
@@ -636,7 +657,7 @@ def escalate(db: Session, officer: Principal, complaint_id: int, body: EscalateB
     It is withdrawn, since Level 3 records its own, and the audit entry keeps what it said.
     """
     c = _find(db, officer, complaint_id, lock=True)
-    _must_be_deciding(c)
+    _must_be_deciding(officer, c)
     _start_review(db, officer, c)
     reason = body.reason.strip()
     now = datetime.now(LOCAL)
@@ -652,7 +673,7 @@ def escalate(db: Session, officer: Principal, complaint_id: int, body: EscalateB
         details={"withdrawn_decision": withdrawn} if withdrawn else None,
     )
     db.commit()
-    return _detail(db, c)
+    return case_detail(db, c, level3=is_level3(officer))
 
 
 # ---------------------------------------------------------------- files

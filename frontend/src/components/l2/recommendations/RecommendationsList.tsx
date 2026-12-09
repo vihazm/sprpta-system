@@ -8,7 +8,7 @@ import { Note } from "@/components/dashboard/Note";
 import { Card, CardHeading, Chip, PillButton, muted } from "@/components/dashboard/ui";
 import { listRecommendations } from "../api";
 import { RECOMMENDATION_STATUS_LABEL, RECOMMENDATION_TONE, RECOMMENDATION_TYPE_LABEL, shortDate } from "../format";
-import type { RecommendationPage, RecommendationStatus, RecommendationType } from "../types";
+import type { Level, RecommendationPage, RecommendationStatus, RecommendationType } from "../types";
 
 const TYPES: { type: RecommendationType | null; label: string }[] = [
   { type: null, label: "All types" },
@@ -17,8 +17,9 @@ const TYPES: { type: RecommendationType | null; label: string }[] = [
 ];
 const STATUSES = Object.keys(RECOMMENDATION_STATUS_LABEL) as RecommendationStatus[];
 
-// The recommendation register (UI-L2-09): search, filter by type and status, open one. Read-only for Level 2.
-export function RecommendationsList({ initial }: { initial?: RecommendationPage }) {
+// The recommendation register: search, filter by type and status, open one (UI-L2-09, and UI-L3-05 for Level 3).
+// Level 2 only reads it; Level 3 changes the status on the page of one recommendation.
+export function RecommendationsList({ initial, level = "l2" }: { initial?: RecommendationPage; level?: Level }) {
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const [type, setType] = useState<RecommendationType | null>(null);
@@ -44,13 +45,13 @@ export function RecommendationsList({ initial }: { initial?: RecommendationPage 
       return;
     }
     let current = true;
-    void listRecommendations({ type, status, search, page }).then((result) => {
+    void listRecommendations({ type, status, search, page }, level).then((result) => {
       if (current) setAnswer(result.ok ? { key, page: result.data } : { key, error: result.message });
     });
     return () => {
       current = false;
     };
-  }, [type, status, search, page, key]);
+  }, [type, status, search, page, key, level]);
 
   const loading = answer?.key !== key;
   const data = answer?.page;
@@ -60,7 +61,9 @@ export function RecommendationsList({ initial }: { initial?: RecommendationPage 
     <Card>
       <CardHeading
         title="Recommendations"
-        subtitle="Improvement suggestions and commendations entered by Level 1 or sent through the portal and checked by Level 1. Only Level 3 changes their status."
+        subtitle={`Improvement suggestions and commendations entered by Level 1 or sent through the portal and checked by Level 1. ${
+          level === "l3" ? "Open one to change its status." : "Only Level 3 changes their status."
+        }`}
       />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Type">
         {TYPES.map((t) => (
@@ -111,7 +114,7 @@ export function RecommendationsList({ initial }: { initial?: RecommendationPage 
         {data?.items.map((r) => (
           <li key={r.id}>
             <Link
-              href={`/l2/recommendations/${r.id}`}
+              href={`/${level}/recommendations/${r.id}`}
               className="focus-ring flex flex-wrap items-center gap-3 rounded-[1.1rem] bg-[#faf6f7] px-3.5 py-3 transition-colors hover:bg-[#f3ecee]"
             >
               <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-crimson/10 text-crimson-hover">
