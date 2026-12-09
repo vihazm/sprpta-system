@@ -163,7 +163,7 @@ def _teams(db: Session, conditions: list) -> list[TeamRow]:
     ]
 
 
-def _options(db: Session) -> FilterOptions:
+def filter_options(db: Session) -> FilterOptions:
     def options(model, order) -> list[Option]:
         return [Option(id=i, name=n) for i, n in db.execute(select(model.id, model.name).order_by(order)).all()]
 
@@ -193,5 +193,5 @@ def statistics(db: Session, f: StatisticsFilters) -> StatisticsOut:
         time_targets=_time_targets(db, f, conditions),
         overdue=_overdue(db, conditions),
         teams=_teams(db, conditions),
-        options=_options(db),
+        options=filter_options(db),
     )
