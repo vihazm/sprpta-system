@@ -1,6 +1,6 @@
 import { Note } from "@/components/dashboard/Note";
 import { SeverityChip } from "@/components/dashboard/severity";
-import { Card, CardHeading, Chip } from "@/components/dashboard/ui";
+import { Card, CardHeading, Chip, LinkButton } from "@/components/dashboard/ui";
 import { dueText } from "../format";
 import type { CaseRow } from "../types";
 
@@ -40,6 +40,7 @@ export function OverdueAlerts({
         </button>
       ))}
       {total > cases.length && <p className="text-[0.75rem] font-bold text-muted">and {total - cases.length} more</p>}
+      <LinkButton href="/l2/workload">Open the workload board</LinkButton>
     </Card>
   );
 }
