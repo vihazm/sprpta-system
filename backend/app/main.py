@@ -28,6 +28,7 @@ from app.api.routes import (
     l2_dashboard,
     l2_recommendations,
     l3_cases,
+    l3_recommendations,
     l3_statistics,
     officer_policies,
     portal_signup,
@@ -82,6 +83,7 @@ app.include_router(l2_recommendations.router)
 app.include_router(l3_cases.router)
 app.include_router(l3_cases.dashboard_router)
 app.include_router(l3_statistics.router)
+app.include_router(l3_recommendations.router)
 if settings.is_development:
     app.include_router(admin_local_policy_versions.router)
     app.include_router(l2_cases.l3_suggestion_router)
