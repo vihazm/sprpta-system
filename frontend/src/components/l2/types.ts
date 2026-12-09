@@ -30,7 +30,84 @@ export type CaseRow = {
   dueKind: DueKind | null;
   dueAt: string | null;
   overdue: boolean;
+  dueSoon: boolean; // not overdue yet, and the target is at most the due-soon days away
 };
+
+/** The workload board's groups, by the calendar days left to the target. */
+export type WorkloadGroupKey = "overdue" | "today" | "soon" | "week" | "later";
+export type WorkloadRow = CaseRow & {
+  daysLeft: number | null; // negative once overdue
+  waitingSince: string | null; // for a case waiting for approval: when the ground staff marked it done
+};
+export type WorkloadGroup = { key: WorkloadGroupKey; count: number; items: WorkloadRow[] };
+export type WorkloadSection = { count: number; groups: WorkloadGroup[] };
+export type WorkloadData = {
+  overdue: number;
+  dueSoon: number;
+  dueSoonDays: number;
+  withGroundStaff: number;
+  waitingForApproval: number;
+  decide: WorkloadSection; // needs a decision
+  implement: WorkloadSection; // with the ground staff
+  approve: WorkloadRow[]; // marked done, oldest first
+};
+
+/** The area report of a period beside the same number of days before it (UI-L2 Reports). */
+export type ReportCount = { current: number; previous: number };
+export type ReportMeasure = { current: number | null; previous: number | null };
+export type ReportRow = { key: string; label: string; current: number; previous: number };
+export type AreaReport = {
+  area: string;
+  dateFrom: string; // plain days, "2026-11-01"
+  dateTo: string;
+  previousFrom: string;
+  previousTo: string;
+  generatedAt: string;
+  received: ReportCount;
+  decided: ReportCount;
+  closed: ReportCount;
+  escalated: ReportCount;
+  overdueNow: number;
+  averageDecideDays: ReportMeasure;
+  onTimePercent: ReportMeasure;
+  byCategory: ReportRow[];
+  bySeverity: ReportRow[];
+  byOutcome: ReportRow[];
+  byAction: ReportRow[];
+};
+
+/** The repeat-offender watchlist: buses and operators with repeated complaints in the area. */
+export type WatchlistKind = "vehicles" | "owners";
+export type WatchlistRow = {
+  id: number; // the bus's id, or the operator's (person) id
+  name: string; // the bus number, or the operator's name
+  vehicleType: string | null;
+  buses: number | null; // operators only
+  complaints: number;
+  substantiated: number;
+  latest: string | null;
+  topCategory: string | null;
+  actions: { action: DecisionAction; count: number }[];
+};
+export type WatchlistData = {
+  kind: WatchlistKind;
+  minComplaints: number;
+  months: number;
+  unmatched: number; // complaints that cannot be grouped, left out
+  items: WatchlistRow[];
+};
+export type WatchlistCase = {
+  id: number;
+  reference: string;
+  subject: string | null;
+  status: CaseStatus;
+  registeredAt: string | null;
+  category: string | null;
+  vehicle: string | null;
+  action: DecisionAction | null;
+  outcome: DecisionOutcome | null;
+};
+export type WatchlistHint = { vehicleId: number; vehicleNumber: string; complaints: number; substantiated: number; months: number };
 
 export type CaseQuery = {
   status: CaseFilter | null;
@@ -153,6 +230,7 @@ export type CaseDetail = CaseRow & {
     action: DecisionAction | null;
     outcome: DecisionOutcome | null;
   }[];
+  watchlist: WatchlistHint | null; // set when the case's bus is on the area's watchlist (Level 2 only)
   duplicates: { reference: string | null; link: "not_duplicate" | "duplicate_of" | "related" }[];
   history: HistoryEntry[];
   decision: {

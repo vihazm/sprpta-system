@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.enums import ComplaintStatus, DecisionAction, DecisionOutcome, MessageType
+from app.core.l2_limits import DUE_SOON_DAYS
 from app.core.roles import UserRole
 from app.core.timezone import LOCAL
 from app.models import (
@@ -68,7 +69,14 @@ from app.schemas.l2_cases import (
     SolutionDocumentOut,
     TimeTarget,
 )
-from app.services import audit_service, l2_recommendation_service, messaging_service, rating_service, solution_pdf
+from app.services import (
+    audit_service,
+    l2_recommendation_service,
+    l2_watchlist_service,
+    messaging_service,
+    rating_service,
+    solution_pdf,
+)
 from app.services.auth_service import Principal
 from app.services.complaint_attachment_service import storage_root
 from app.services.complaint_intake_service import ComplaintError
@@ -137,6 +145,17 @@ def overdue(level3: bool = False):
     return func.coalesce(due_at(level3) < func.now(), false())
 
 
+def days_left(due: datetime | None, now: datetime) -> int | None:
+    """Local calendar days from today to the day the target falls on: 0 on the day itself, negative once past."""
+    return (due.astimezone(LOCAL).date() - now.astimezone(LOCAL).date()).days if due else None
+
+
+def is_due_soon(due: datetime | None, now: datetime) -> bool:
+    """Not overdue yet, and the target falls within DUE_SOON_DAYS calendar days (today included)."""
+    left = days_left(due, now)
+    return due is not None and due >= now and left is not None and left <= DUE_SOON_DAYS
+
+
 def due_kind(c: Complaint, level3: bool = False) -> str | None:
     if c.status == ComplaintStatus.ESCALATED:
         return "decide" if level3 else None
@@ -158,12 +177,17 @@ def _area_id(officer: Principal) -> int:
     return officer.area_id
 
 
+def in_area_id(area_id: int) -> list:
+    """The cases that reached an area's officer, from Forwarded onward."""
+    return [Complaint.area_id == area_id, Complaint.status.in_(ROUTED)]
+
+
 def _in_area(officer: Principal) -> list:
     """Cases belong to the area, not to a person: a replacement officer carries on with the predecessor's cases.
 
     `assigned_l2_user_id` only records who a case was forwarded to; each action records who took it.
     """
-    return [Complaint.area_id == _area_id(officer), Complaint.status.in_(ROUTED)]
+    return in_area_id(_area_id(officer))
 
 
 def _scope(officer: Principal) -> list:
@@ -228,6 +252,7 @@ def _rows(db: Session, conditions: list, *, sort: CaseSort, limit: int, offset: 
             due_kind=due_kind(c),
             due_at=due,
             overdue=due is not None and due < now,
+            due_soon=is_due_soon(due, now),
         )
         for c, rank, due in rows
     ]
@@ -464,6 +489,7 @@ def case_detail(db: Session, c: Complaint, *, level3: bool = False) -> CaseDetai
         forwarded_by=forwarded.actor_name if forwarded else None,
         attachments=[AttachmentInfo.model_validate(a, from_attributes=True) for a in attachments],
         earlier=_earlier(db, c, level3=level3),
+        watchlist=None if level3 else l2_watchlist_service.hint(db, c),
         duplicates=[DuplicateDecision(reference_number=ref, link_type=link) for link, ref in duplicates],
         history=history,
         decision=DecisionOut(

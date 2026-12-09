@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { inputClass } from "@/components/dashboard/controls";
 import { Icon } from "@/components/dashboard/icons";
+import { DueSoonBadge } from "@/components/dashboard/DueSoonBadge";
 import { Note } from "@/components/dashboard/Note";
 import { OverdueBadge } from "@/components/dashboard/OverdueBadge";
 import { SeverityChip, SEVERITY_LABEL, type Severity } from "@/components/dashboard/severity";
@@ -21,13 +22,13 @@ const TABS: { filter: CaseFilter | null; label: string }[] = [
 const SEVERITIES: (Severity | null)[] = [null, "critical", "high", "medium", "low"];
 
 // The Cases page also shows when each case was forwarded; beside the dashboard's case card there is less room.
-const columnsFor = (wide: boolean) =>
+export const columnsFor = (wide: boolean) =>
   `grid items-center gap-3 ${
     wide
       ? "grid-cols-[10.5rem_minmax(0,1fr)_5.5rem_5.25rem_11.5rem_9.5rem]"
       : "grid-cols-[9.75rem_minmax(0,1fr)_4.75rem_10.5rem_8.5rem]"
   }`;
-const th = (wide: boolean) =>
+export const th = (wide: boolean) =>
   `${wide ? "text-[0.76rem]" : "text-[0.69rem]"} font-bold uppercase tracking-[0.07em] text-muted`;
 
 // The area's cases (UI-L2-02), searchable and filterable by status, severity and Overdue. On the dashboard a row
@@ -194,7 +195,7 @@ export function CaseList({
   );
 }
 
-function Row({
+export function Row({
   c,
   wide,
   on,
@@ -210,7 +211,9 @@ function Row({
       ? "border-crimson bg-white"
       : c.overdue
         ? "border-transparent bg-red-50 hover:bg-red-100/70"
-        : "border-transparent hover:bg-[#f7f4f5]"
+        : c.dueSoon
+          ? "border-transparent bg-amber-50/70 hover:bg-amber-100/60"
+          : "border-transparent hover:bg-[#f7f4f5]"
   }`;
   const cells = (
     <>
@@ -232,11 +235,12 @@ function Row({
       <span className="flex flex-wrap items-center gap-1.5">
         <StatusTag status={c.status} large={wide} />
         {c.overdue && <OverdueBadge large={wide} />}
+        {c.dueSoon && <DueSoonBadge large={wide} />}
       </span>
       <span className="min-w-0">
         <span
           suppressHydrationWarning // counted from the current time, which moves on between server and browser
-          className={`block font-extrabold ${wide ? "text-[0.85rem]" : "text-[0.75rem]"} ${c.overdue ? "text-red-800" : "text-slate-600"}`}
+          className={`block font-extrabold ${wide ? "text-[0.85rem]" : "text-[0.75rem]"} ${c.overdue ? "text-red-800" : c.dueSoon ? "text-amber-800" : "text-slate-600"}`}
         >
           {dueText(c)}
         </span>

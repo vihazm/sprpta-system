@@ -1,6 +1,7 @@
 import { api, type ApiResult } from "@/lib/api-client";
 import type { Severity } from "@/components/dashboard/severity";
 import type {
+  AreaReport,
   AreaStatistics,
   CaseDetail,
   CasePage,
@@ -11,11 +12,18 @@ import type {
   DecisionAction,
   DecisionOutcome,
   Level,
+  WorkloadData,
+  WorkloadGroup,
+  WorkloadRow,
+  WorkloadSection,
   RecommendationDetail,
   RecommendationPage,
   RecommendationRow,
   RecommendationStatus,
   RecommendationType,
+  WatchlistCase,
+  WatchlistData,
+  WatchlistKind,
 } from "./types";
 
 // The calls behind the Level 2 screens. The API speaks snake_case and the components camelCase, so the
@@ -35,6 +43,7 @@ export type CaseRowIn = {
   due_kind: CaseRow["dueKind"];
   due_at: string | null;
   overdue: boolean;
+  due_soon: boolean;
 };
 
 export type RecommendationIn = {
@@ -62,6 +71,7 @@ export function toRow(r: CaseRowIn): CaseRow {
     dueKind: r.due_kind,
     dueAt: r.due_at,
     overdue: r.overdue,
+    dueSoon: r.due_soon,
   };
 }
 
@@ -140,6 +150,158 @@ export async function listCases(query: CaseQuery): Promise<ApiResult<CasePage>> 
   return mapData(result, (b) => ({ items: b.items.map(toRow), total: b.total, page: b.page, pageSize: b.page_size, counts: b.counts }));
 }
 
+// ---------------------------------------------------------------- workload board
+
+type WorkloadRowIn = CaseRowIn & { days_left: number | null; waiting_since: string | null };
+type WorkloadSectionIn = { count: number; groups: { key: WorkloadGroup["key"]; count: number; items: WorkloadRowIn[] }[] };
+
+const toWorkloadRow = (r: WorkloadRowIn): WorkloadRow => ({ ...toRow(r), daysLeft: r.days_left, waitingSince: r.waiting_since });
+const toSection = (s: WorkloadSectionIn): WorkloadSection => ({
+  count: s.count,
+  groups: s.groups.map((g) => ({ key: g.key, count: g.count, items: g.items.map(toWorkloadRow) })),
+});
+
+export async function loadWorkload(severity: Severity | null): Promise<ApiResult<WorkloadData>> {
+  const result = await api<{
+    overdue: number;
+    due_soon: number;
+    due_soon_days: number;
+    with_ground_staff: number;
+    waiting_for_approval: number;
+    decide: WorkloadSectionIn;
+    implement: WorkloadSectionIn;
+    approve: WorkloadRowIn[];
+  }>(`/api/l2/workload${severity ? `?severity=${severity}` : ""}`);
+  return mapData(result, (b) => ({
+    overdue: b.overdue,
+    dueSoon: b.due_soon,
+    dueSoonDays: b.due_soon_days,
+    withGroundStaff: b.with_ground_staff,
+    waitingForApproval: b.waiting_for_approval,
+    decide: toSection(b.decide),
+    implement: toSection(b.implement),
+    approve: b.approve.map(toWorkloadRow),
+  }));
+}
+
+// ---------------------------------------------------------------- watchlist
+
+export async function loadWatchlist(kind: WatchlistKind): Promise<ApiResult<WatchlistData>> {
+  const result = await api<{
+    kind: WatchlistKind;
+    min_complaints: number;
+    months: number;
+    unmatched: number;
+    items: {
+      id: number;
+      name: string;
+      vehicle_type: string | null;
+      buses: number | null;
+      complaints: number;
+      substantiated: number;
+      latest: string | null;
+      top_category: string | null;
+      actions: WatchlistData["items"][number]["actions"];
+    }[];
+  }>(`/api/l2/watchlist?kind=${kind}`);
+  return mapData(result, (b) => ({
+    kind: b.kind,
+    minComplaints: b.min_complaints,
+    months: b.months,
+    unmatched: b.unmatched,
+    items: b.items.map((r) => ({
+      id: r.id,
+      name: r.name,
+      vehicleType: r.vehicle_type,
+      buses: r.buses,
+      complaints: r.complaints,
+      substantiated: r.substantiated,
+      latest: r.latest,
+      topCategory: r.top_category,
+      actions: r.actions,
+    })),
+  }));
+}
+
+/** The complaints behind one bus, or behind one operator. */
+export async function loadWatchlistCases(kind: WatchlistKind, id: number): Promise<ApiResult<WatchlistCase[]>> {
+  const result = await api<{
+    name: string;
+    items: {
+      id: number;
+      reference_number: string;
+      subject: string | null;
+      status: CaseStatus;
+      registered_at: string | null;
+      category: string | null;
+      vehicle_number: string | null;
+      action: DecisionAction | null;
+      outcome: DecisionOutcome | null;
+    }[];
+  }>(`/api/l2/watchlist/${kind === "owners" ? "owners/" : ""}${id}`);
+  return mapData(result, (b) =>
+    b.items.map((c) => ({
+      id: c.id,
+      reference: c.reference_number,
+      subject: c.subject,
+      status: c.status,
+      registeredAt: c.registered_at,
+      category: c.category,
+      vehicle: c.vehicle_number,
+      action: c.action,
+      outcome: c.outcome,
+    })),
+  );
+}
+
+// ---------------------------------------------------------------- area report
+
+export async function loadAreaReport(dateFrom: string, dateTo: string): Promise<ApiResult<AreaReport>> {
+  const params = new URLSearchParams({ date_from: dateFrom, date_to: dateTo });
+  const result = await api<{
+    area: string;
+    date_from: string;
+    date_to: string;
+    previous_from: string;
+    previous_to: string;
+    generated_at: string;
+    received: AreaReport["received"];
+    decided: AreaReport["decided"];
+    closed: AreaReport["closed"];
+    escalated: AreaReport["escalated"];
+    overdue_now: number;
+    average_decide_days: AreaReport["averageDecideDays"];
+    on_time_percent: AreaReport["onTimePercent"];
+    by_category: AreaReport["byCategory"];
+    by_severity: AreaReport["bySeverity"];
+    by_outcome: AreaReport["byOutcome"];
+    by_action: AreaReport["byAction"];
+  }>(`/api/l2/reports?${params}`);
+  return mapData(result, (b) => ({
+    area: b.area,
+    dateFrom: b.date_from,
+    dateTo: b.date_to,
+    previousFrom: b.previous_from,
+    previousTo: b.previous_to,
+    generatedAt: b.generated_at,
+    received: b.received, // the counts and rows have single-word fields, so their shape is the same on both sides
+    decided: b.decided,
+    closed: b.closed,
+    escalated: b.escalated,
+    overdueNow: b.overdue_now,
+    averageDecideDays: b.average_decide_days,
+    onTimePercent: b.on_time_percent,
+    byCategory: b.by_category,
+    bySeverity: b.by_severity,
+    byOutcome: b.by_outcome,
+    byAction: b.by_action,
+  }));
+}
+
+/** The PDF and CSV of a period are plain links: the browser downloads them with the session cookie. */
+export const reportDownload = (format: "pdf" | "csv", dateFrom: string, dateTo: string) =>
+  `/api/l2/reports/${format}?${new URLSearchParams({ date_from: dateFrom, date_to: dateTo })}`;
+
 // ---------------------------------------------------------------- one case
 
 type CaseDetailIn = CaseRowIn & {
@@ -177,6 +339,7 @@ type CaseDetailIn = CaseRowIn & {
     action: DecisionAction | null;
     outcome: DecisionOutcome | null;
   }[];
+  watchlist: { vehicle_id: number; vehicle_number: string; complaints: number; substantiated: number; months: number } | null;
   duplicates: { reference_number: string | null; link_type: CaseDetail["duplicates"][number]["link"] }[];
   history: {
     occurred_at: string;
@@ -248,6 +411,15 @@ function toDetail(c: CaseDetailIn): CaseDetail {
       action: e.action,
       outcome: e.outcome,
     })),
+    watchlist: c.watchlist
+      ? {
+          vehicleId: c.watchlist.vehicle_id,
+          vehicleNumber: c.watchlist.vehicle_number,
+          complaints: c.watchlist.complaints,
+          substantiated: c.watchlist.substantiated,
+          months: c.watchlist.months,
+        }
+      : null,
     duplicates: c.duplicates.map((d) => ({ reference: d.reference_number, link: d.link_type })),
     history: c.history.map((h) => ({
       occurredAt: h.occurred_at,

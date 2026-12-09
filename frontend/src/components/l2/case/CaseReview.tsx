@@ -10,7 +10,7 @@ import { startReview } from "../api";
 import { dateTime, dueText } from "../format";
 import { isDeciding, StatusTag } from "../status";
 import type { CaseDetail, Level } from "../types";
-import { CaseHistory, EarlierCases } from "./CaseSidePanels";
+import { CaseHistory, EarlierCases, WatchlistHint } from "./CaseSidePanels";
 import { CaseAiSuggestion } from "./CaseAiSuggestion";
 import { CaseOutcome, EscalationReason } from "./CaseOutcome";
 import { ComplaintDetails } from "./ComplaintDetails";
@@ -111,6 +111,7 @@ export function CaseReview({
         </div>
         <div className="flex min-w-0 flex-col gap-4 min-[1200px]:col-span-4">
           {process.env.NODE_ENV === "development" && <CaseAiSuggestion key={c.id} complaintId={c.id} role={level} />}
+          {level === "l2" && <WatchlistHint c={c} />}
           <EarlierCases c={c} level={level} />
           <CaseHistory history={c.history} />
         </div>
