@@ -17,6 +17,16 @@ def _shown(value: Any) -> str:
     return "–" if value == "" or value is None else str(value)
 
 
+def _fit(pdf: FPDF, text: str, width: float) -> str:
+    """The text, cut with an ellipsis if it is wider than its column, so it never runs into the numbers."""
+    room = width - 2
+    if pdf.get_string_width(text) <= room:
+        return text
+    while text and pdf.get_string_width(text + "…") > room:
+        text = text[:-1]
+    return text + "…"
+
+
 def _heading(pdf: FPDF, text: str) -> None:
     if pdf.get_y() > pdf.h - 55:  # keep a heading with its first rows
         pdf.add_page()
@@ -73,7 +83,7 @@ def render(data: AreaReportOut, table: list[tuple[str, str, Any, Any]]) -> bytes
             _heading(pdf, name)
         pdf.set_font("Noto", "", 10)
         pdf.set_text_color(*INK)
-        pdf.cell(LABEL_WIDTH, 6.5, item)
+        pdf.cell(LABEL_WIDTH, 6.5, _fit(pdf, item, LABEL_WIDTH))
         pdf.set_font("Noto", "B", 10)
         pdf.cell(VALUE_WIDTH, 6.5, _shown(current), align="R")
         pdf.set_font("Noto", "", 10)
