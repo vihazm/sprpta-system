@@ -2,12 +2,12 @@ import { Icon } from "@/components/dashboard/icons";
 import { Card, CardHeading, Chip } from "@/components/dashboard/ui";
 import { attachmentUrl } from "../api";
 import { BUS_CHECK_LABEL, fileSize, shortDate } from "../format";
-import type { CaseDetail } from "../types";
+import type { CaseDetail, Level } from "../types";
 
 const LINK_LABEL = { not_duplicate: "Not a duplicate", related: "Related", duplicate_of: "Duplicate of" } as const;
 
-// Everything Level 1 recorded about the complaint. Level 2 sees whether a contact exists, not the contact itself.
-export function ComplaintDetails({ c }: { c: CaseDetail }) {
+// Everything Level 1 recorded about the complaint. Levels 2 and 3 see whether a contact exists, not the contact itself.
+export function ComplaintDetails({ c, level = "l2" }: { c: CaseDetail; level?: Level }) {
   const facts = [
     { label: "Complainant", value: c.isAnonymous ? "Anonymous" : c.complainant },
     { label: "Contact on record", value: c.hasContact ? "Yes, messages can be sent" : "None" },
@@ -49,7 +49,7 @@ export function ComplaintDetails({ c }: { c: CaseDetail }) {
           {c.attachments.map((file) => (
             <a
               key={file.id}
-              href={attachmentUrl(c.id, file.id)}
+              href={attachmentUrl(c.id, file.id, level)}
               target="_blank"
               rel="noopener"
               className="focus-ring inline-flex items-center gap-1.5 rounded-[0.65rem] border border-[#ecd2d8] px-2.5 py-1 text-[0.75rem] font-bold text-slate-600 transition-colors hover:border-crimson hover:text-crimson"

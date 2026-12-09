@@ -142,7 +142,7 @@ const HISTORY_TEXT: Record<string, string> = {
   "complaint.bus_cleared": "Bus selection cleared",
 };
 
-/** What happened, in words, for the History panel. */
-export function historyText(entry: HistoryEntry): string {
+/** What happened, in words, for the History panel and the dashboards' recent activity. */
+export function historyText(entry: Pick<HistoryEntry, "action">): string {
   return HISTORY_TEXT[entry.action] ?? entry.action.replace(/[._]/g, " ").replace(/^\w/, (l) => l.toUpperCase());
 }
