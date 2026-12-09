@@ -256,3 +256,106 @@ def test_verifying_a_commendation_stores_a_snapshot_and_unverifying_does_too(cli
     assert [h["score"] for h in r["history"]] == [100, 100]  # capped at 100
 
 
+# ---------------------------------------------------------------- appeals
+
+
+def lodge(client, who, complaint=None, reason="The wrong driver was named."):
+    return client.post(APPEALS, json={"person_id": who.id, "complaint_id": complaint.id if complaint else None, "reason": reason})
+
+
+def resolve(client, appeal_id, **body):
+    return client.put(f"{APPEALS}/{appeal_id}/resolve", json={"resolution": "Checked the records.", **body})
+
+
+def test_lodging_an_appeal_keeps_the_score_before_and_is_audited(client, db, chair):
+    driver = person(db)
+    case = decided(db, chair, driver, chair.high)
+    as_chairman(client)
+    response = lodge(client, driver, case)
+    assert response.status_code == 201
+    appeal = response.json()
+    assert appeal["status"] == "open" and appeal["score_before"] == 80 and appeal["score_after"] is None
+    assert appeal["reference_number"] == case.reference_number and appeal["severity"] == "High"
+    assert appeal["recorded_by"] == "Chairman Silva" and appeal["outcome"] == "substantiated"
+    assert rating(client, driver)["appeals"][0]["id"] == appeal["id"]
+    assert db.scalar(select(AuditLog.action).where(AuditLog.action == "rating.appeal_lodge")) is not None
+
+
+def test_an_appeal_must_be_about_a_decided_complaint_against_that_person(client, db, chair):
+    driver, other = person(db), person(db, "Other Driver")
+    theirs = decided(db, chair, other, chair.low)
+    undecided = forwarded(db, chair, subject_person_id=driver.id)
+    as_chairman(client)
+    assert lodge(client, driver, theirs).status_code == 422
+    assert lodge(client, driver, undecided).status_code == 422
+    mine = decided(db, chair, driver, chair.low)
+    assert lodge(client, driver, mine).status_code == 201
+    assert lodge(client, driver, mine).status_code == 409  # one open appeal for a complaint at a time
+
+
+def test_resolving_with_a_corrected_outcome_recalculates_the_rating(client, db, chair):
+    driver = person(db)
+    case = decided(db, chair, driver, chair.high)
+    as_chairman(client)
+    appeal = lodge(client, driver, case).json()
+
+    done = resolve(client, appeal["id"], outcome="not_substantiated")
+    assert done.status_code == 200
+    body = done.json()
+    assert body["status"] == "resolved" and body["resolved_by"] == "Chairman Silva"
+    assert (body["score_before"], body["score_after"]) == (80, 100)
+    assert body["outcome"] == "not_substantiated" and body["resolution"] == "Checked the records."
+    r = rating(client, driver)
+    assert r["score"] == 100 and r["complaints"][0]["weight"] == 0
+    correction = db.scalar(select(AuditLog).where(AuditLog.action == "decision.correct"))
+    assert correction.complaint_id == case.id and correction.details == {"from": "substantiated", "to": "not_substantiated"}
+    assert db.scalar(select(AuditLog.id).where(AuditLog.action == "rating.appeal_resolve")) is not None
+    assert resolve(client, appeal["id"]).status_code == 409  # only once
+
+
+def test_resolving_with_a_relink_moves_the_complaint_to_the_right_person(client, db, chair):
+    wrong, right = person(db, "Wrong Driver"), person(db, "Right Driver")
+    case = decided(db, chair, wrong, chair.critical)
+    as_chairman(client)
+    appeal = lodge(client, wrong, case).json()
+
+    done = resolve(client, appeal["id"], relink_to_person_id=right.id).json()
+    assert (done["score_before"], done["score_after"]) == (60, 100)
+    assert rating(client, right)["score"] == 60 and rating(client, right)["complaints"][0]["complaint_id"] == case.id
+    assert rating(client, wrong)["complaints"] == []
+    assert [h["trigger"] for h in rating(client, right)["history"]] == ["relink"]
+    link = db.scalar(select(AuditLog).where(AuditLog.action == "complaint.relink"))
+    assert link.details == {"from_person_id": wrong.id, "to_person_id": right.id}
+
+
+def test_a_complaint_cannot_be_moved_to_someone_who_is_not_rated(client, db, chair):
+    driver, owner = person(db), person(db, "Bus Owner", PersonType.OWNER)
+    case = decided(db, chair, driver, chair.low)
+    as_chairman(client)
+    appeal = lodge(client, driver, case).json()
+    assert resolve(client, appeal["id"], relink_to_person_id=owner.id).status_code == 422
+    assert resolve(client, appeal["id"], relink_to_person_id=999999).status_code == 422
+    assert client.get(f"{APPEALS}/{appeal['id']}").json()["status"] == "open"  # nothing changed
+
+
+def test_an_appeal_about_no_complaint_can_only_be_answered_not_changed(client, db, chair):
+    driver = person(db)
+    as_chairman(client)
+    appeal = lodge(client, driver, reason="The score looks low to me.").json()
+    assert resolve(client, appeal["id"], outcome="substantiated").status_code == 422
+    done = resolve(client, appeal["id"], resolution="The score follows the records.")
+    assert done.status_code == 200 and done.json()["score_before"] == done.json()["score_after"] == 100
+
+
+def test_the_appeal_list_filters_by_status_and_counts_the_open_ones(client, db, chair):
+    driver = person(db)
+    first, second = decided(db, chair, driver, chair.low), decided(db, chair, driver, chair.low)
+    as_chairman(client)
+    one, two = lodge(client, driver, first).json(), lodge(client, driver, second).json()
+    resolve(client, one["id"])
+    everything = client.get(APPEALS).json()
+    assert everything["open"] == 1 and [a["id"] for a in everything["items"]] == [two["id"], one["id"]]
+    assert [a["id"] for a in client.get(APPEALS, params={"status": "open"}).json()["items"]] == [two["id"]]
+    assert [a["id"] for a in client.get(APPEALS, params={"status": "resolved"}).json()["items"]] == [one["id"]]
+    assert client.get(f"{APPEALS}/999999").status_code == 404
+    assert client.get(f"{RATINGS}/999999").status_code == 404
