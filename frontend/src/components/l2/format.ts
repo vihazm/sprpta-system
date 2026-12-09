@@ -149,6 +149,10 @@ const HISTORY_TEXT: Record<string, string> = {
   "recommendation.withdraw_portal": "Portal suggestion withdrawn",
   "recommendation.status_change": "Recommendation status changed",
   "report.export": "Report exported",
+  "rating.appeal_lodge": "Rating appeal recorded",
+  "rating.appeal_resolve": "Rating appeal resolved",
+  "decision.correct": "Outcome corrected on appeal",
+  "complaint.relink": "Complaint moved to another person",
 };
 
 /** What happened, in words, for the History panel and the dashboards' recent activity. */
