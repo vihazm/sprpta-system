@@ -216,3 +216,43 @@ def test_the_list_pages_in_25s(client, db, chair):
     assert first["total"] == 30 and len(first["items"]) == 25 and len(second["items"]) == 5
 
 
+# ---------------------------------------------------------------- snapshots
+
+
+def test_a_decision_with_its_document_stores_a_snapshot(client, db, chair):
+    driver = person(db)
+    case = escalate(client, forwarded(db, chair, severity=chair.critical, subject_person_id=driver.id))
+    as_chairman(client)
+    assert decide_and_document(client, case.id).status_code == 201
+
+    r = rating(client, driver)
+    assert r["score"] == 60 and [h["trigger"] for h in r["history"]] == ["outcome_change"]
+    snapshot = db.scalar(select(RatingSnapshot).where(RatingSnapshot.person_id == driver.id))
+    assert snapshot.formula_version == 1 and float(snapshot.penalty) == 8
+    assert snapshot.breakdown["complaints"][0]["complaint_id"] == case.id
+
+
+def test_a_draft_decision_changes_nothing_until_the_document_exists(client, db, chair):
+    driver = person(db)
+    case = forwarded(db, chair, subject_person_id=driver.id)
+    assert client.put(f"/api/l2/cases/{case.id}/decision", json={
+        "action": "warning", "outcome": "substantiated", "reasoning": "Looks right.",
+    }).status_code == 200
+    as_chairman(client)
+    assert rating(client, driver)["score"] == 100 and rating(client, driver)["history"] == []
+
+
+def test_verifying_a_commendation_stores_a_snapshot_and_unverifying_does_too(client, db, chair):
+    conductor = person(db, kind=PersonType.CONDUCTOR)
+    (commendation,) = commend(db, chair, conductor, verified=False)
+    as_chairman(client)
+    url = f"/api/l3/recommendations/{commendation.id}/status"
+    assert client.put(url, json={"status": "commendation_verified"}).status_code == 200
+    assert rating(client, conductor)["credits"] == 1
+    assert client.put(url, json={"status": "declined"}).status_code == 200
+    r = rating(client, conductor)
+    assert r["credits"] == 0
+    assert [h["trigger"] for h in r["history"]] == ["commendation_verified"] * 2
+    assert [h["score"] for h in r["history"]] == [100, 100]  # capped at 100
+
+
