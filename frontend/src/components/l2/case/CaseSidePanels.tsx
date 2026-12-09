@@ -63,6 +63,28 @@ export function EarlierCases({ c, level = "l2" }: { c: CaseDetail; level?: Level
   );
 }
 
+// Shown beside a case whose bus has repeated complaints in the area (see the Watchlist). Counts only: these are
+// complaints, not findings. Level 3 has no watchlist.
+export function WatchlistHint({ c }: { c: CaseDetail }) {
+  const w = c.watchlist;
+  if (!w) return null;
+  return (
+    <Card className="gap-2 !bg-amber-50">
+      <CardHeading title="On the watchlist" />
+      <p className="text-[0.84rem] leading-[1.5]">
+        {w.vehicleNumber} has {w.complaints} complaints in {w.months} months, {w.substantiated} substantiated. These are
+        complaints, not findings.
+      </p>
+      <Link
+        href={`/l2/watchlist?open=${w.vehicleId}#vehicles-${w.vehicleId}`}
+        className="focus-ring text-[0.78rem] font-extrabold text-crimson-hover hover:underline"
+      >
+        See the watchlist
+      </Link>
+    </Card>
+  );
+}
+
 // The case's History, read from the audit trail: who did what, and when (shared component, UI Flow 7).
 export function CaseHistory({ history }: { history: HistoryEntry[] }) {
   return (
