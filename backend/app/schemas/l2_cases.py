@@ -14,6 +14,7 @@ from app.core.enums import (
     RecommendationType,
 )
 from app.schemas.l1_complaints import Text
+from app.schemas.l2_watchlist import WatchlistHint
 
 # A status the officer can filter the list by, or "overdue" (a flag, never a status).
 CaseFilter = Literal[
@@ -222,6 +223,7 @@ class CaseDetail(BaseModel):
     forwarded_by: str | None
     attachments: list[AttachmentInfo]
     earlier: list[EarlierCase]
+    watchlist: WatchlistHint | None = None  # set when the case's bus has repeated complaints in the area
     duplicates: list[DuplicateDecision]
     history: list[HistoryEntry]
     decision: DecisionOut | None

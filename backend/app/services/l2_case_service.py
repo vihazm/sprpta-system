@@ -69,7 +69,14 @@ from app.schemas.l2_cases import (
     SolutionDocumentOut,
     TimeTarget,
 )
-from app.services import audit_service, l2_recommendation_service, messaging_service, rating_service, solution_pdf
+from app.services import (
+    audit_service,
+    l2_recommendation_service,
+    l2_watchlist_service,
+    messaging_service,
+    rating_service,
+    solution_pdf,
+)
 from app.services.auth_service import Principal
 from app.services.complaint_attachment_service import storage_root
 from app.services.complaint_intake_service import ComplaintError
@@ -170,12 +177,17 @@ def _area_id(officer: Principal) -> int:
     return officer.area_id
 
 
+def in_area_id(area_id: int) -> list:
+    """The cases that reached an area's officer, from Forwarded onward."""
+    return [Complaint.area_id == area_id, Complaint.status.in_(ROUTED)]
+
+
 def _in_area(officer: Principal) -> list:
     """Cases belong to the area, not to a person: a replacement officer carries on with the predecessor's cases.
 
     `assigned_l2_user_id` only records who a case was forwarded to; each action records who took it.
     """
-    return [Complaint.area_id == _area_id(officer), Complaint.status.in_(ROUTED)]
+    return in_area_id(_area_id(officer))
 
 
 def _scope(officer: Principal) -> list:
@@ -477,6 +489,7 @@ def case_detail(db: Session, c: Complaint, *, level3: bool = False) -> CaseDetai
         forwarded_by=forwarded.actor_name if forwarded else None,
         attachments=[AttachmentInfo.model_validate(a, from_attributes=True) for a in attachments],
         earlier=_earlier(db, c, level3=level3),
+        watchlist=None if level3 else l2_watchlist_service.hint(db, c),
         duplicates=[DuplicateDecision(reference_number=ref, link_type=link) for link, ref in duplicates],
         history=history,
         decision=DecisionOut(
