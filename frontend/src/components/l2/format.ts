@@ -140,6 +140,8 @@ const HISTORY_TEXT: Record<string, string> = {
   "duplicate.decide": "Duplicate check decided",
   "complaint.bus_selected": "Bus confirmed against the daily records",
   "complaint.bus_cleared": "Bus selection cleared",
+  "complaint.reject": "Complaint rejected",
+  "complaint.withdraw_portal": "Complaint withdrawn by the complainant",
   "recommendation.create": "Recommendation entered",
   "recommendation.submit_portal": "Suggestion sent through the portal",
   "recommendation.accept_portal": "Portal suggestion accepted by Level 1",
