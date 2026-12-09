@@ -1,5 +1,5 @@
 import { Note } from "@/components/dashboard/Note";
-import { Card, CardHeading } from "@/components/dashboard/ui";
+import { Card, CardHeading, PillLink } from "@/components/dashboard/ui";
 import { dayMonthTime, historyText } from "@/components/l2/format";
 import type { Activity } from "../types";
 
@@ -7,7 +7,11 @@ import type { Activity } from "../types";
 export function RecentActivity({ activity, className = "" }: { activity: Activity[]; className?: string }) {
   return (
     <Card className={className}>
-      <CardHeading title="Recent activity" subtitle="From the audit trail · read-only" />
+      <CardHeading
+        title="Recent activity"
+        subtitle="From the audit trail · read-only"
+        action={<PillLink href="/l3/audit">Open audit trail</PillLink>}
+      />
       {activity.length === 0 && <Note>Nothing has been recorded yet.</Note>}
       <ul className="m-0 flex list-none flex-col p-0">
         {activity.map((a, i) => (
