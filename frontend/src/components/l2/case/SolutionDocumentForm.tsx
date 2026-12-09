@@ -8,7 +8,7 @@ import { Card, CardHeading, PillButton, muted } from "@/components/dashboard/ui"
 import { notify } from "@/lib/notify";
 import { createSolutionDocument } from "../api";
 import { ACTION_LABEL, LIMITS, OUTCOME_LABEL } from "../format";
-import type { CaseDetail } from "../types";
+import type { CaseDetail, Level } from "../types";
 
 // The complaint as a starting summary, cut at a word so it fits what the server accepts.
 function startingSummary(c: CaseDetail): string {
@@ -24,10 +24,12 @@ function startingSummary(c: CaseDetail): string {
 export function SolutionDocumentForm({
   c,
   unsaved,
+  level,
   onChange,
 }: {
   c: CaseDetail;
   unsaved: boolean; // the decision above has changes that are not saved yet
+  level: Level;
   onChange: (c: CaseDetail) => void;
 }) {
   const [summary, setSummary] = useState(() => startingSummary(c));
@@ -39,7 +41,7 @@ export function SolutionDocumentForm({
 
   async function create() {
     setBusy(true);
-    const result = await createSolutionDocument(c.id, { summary: summary.trim(), solutionDetails: details.trim() });
+    const result = await createSolutionDocument(c.id, { summary: summary.trim(), solutionDetails: details.trim() }, level);
     setBusy(false);
     if (!result.ok) return notify.error("Could not create the solution document", result.message);
     setAsking(false);
