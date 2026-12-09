@@ -81,7 +81,10 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
   l2: [
     { label: "Dashboard", href: "/l2/dashboard", icon: "dashboard" },
     { label: "Cases", href: "/l2/cases", icon: "cases" },
+    { label: "Workload", href: "/l2/workload", icon: "clock" },
     { label: "Recommendations", href: "/l2/recommendations", icon: "bulb" },
+    { label: "Watchlist", href: "/l2/watchlist", icon: "flag" },
+    { label: "Reports", href: "/l2/reports", icon: "report" },
   ],
   l3: [
     { label: "Dashboard", href: "/l3/dashboard", icon: "dashboard" },
