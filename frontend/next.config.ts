@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // The AI suggestion can take up to a minute (the backend gives the model 60 s). Next.js forwards /api/* and gives up
+  // after 30 s by default, which showed "Something went wrong" while the backend was still working.
+  experimental: { proxyTimeout: 90_000 },
   turbopack: {
     rules: {
       "*.css": {
