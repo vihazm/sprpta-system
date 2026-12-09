@@ -91,7 +91,7 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
       ? [{ label: "AI suggestion demo", href: "/l3/suggestion-demo", icon: "bulb" as const }]
       : []),
     { label: "Recommendations", href: "/l3/recommendations", icon: "bulb" },
-    { label: "Reports", icon: "report" },
+    { label: "Reports", href: "/l3/reports", icon: "report" },
     { label: "Audit trail", icon: "clock" },
     { label: "Ratings", icon: "star" },
     { label: "Appeals", icon: "scales" },
