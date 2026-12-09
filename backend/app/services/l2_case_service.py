@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.enums import ComplaintStatus, DecisionAction, DecisionOutcome, MessageType
+from app.core.l2_limits import DUE_SOON_DAYS
 from app.core.roles import UserRole
 from app.core.timezone import LOCAL
 from app.models import (
@@ -137,6 +138,17 @@ def overdue(level3: bool = False):
     return func.coalesce(due_at(level3) < func.now(), false())
 
 
+def days_left(due: datetime | None, now: datetime) -> int | None:
+    """Local calendar days from today to the day the target falls on: 0 on the day itself, negative once past."""
+    return (due.astimezone(LOCAL).date() - now.astimezone(LOCAL).date()).days if due else None
+
+
+def is_due_soon(due: datetime | None, now: datetime) -> bool:
+    """Not overdue yet, and the target falls within DUE_SOON_DAYS calendar days (today included)."""
+    left = days_left(due, now)
+    return due is not None and due >= now and left is not None and left <= DUE_SOON_DAYS
+
+
 def due_kind(c: Complaint, level3: bool = False) -> str | None:
     if c.status == ComplaintStatus.ESCALATED:
         return "decide" if level3 else None
@@ -228,6 +240,7 @@ def _rows(db: Session, conditions: list, *, sort: CaseSort, limit: int, offset: 
             due_kind=due_kind(c),
             due_at=due,
             overdue=due is not None and due < now,
+            due_soon=is_due_soon(due, now),
         )
         for c, rank, due in rows
     ]

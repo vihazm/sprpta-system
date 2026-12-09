@@ -37,6 +37,7 @@ class CaseRow(BaseModel):
     due_kind: DueKind | None
     due_at: datetime | None
     overdue: bool
+    due_soon: bool = False  # not overdue yet, and the target is at most DUE_SOON_DAYS calendar days away
 
 
 class CasePage(BaseModel):
@@ -45,6 +46,33 @@ class CasePage(BaseModel):
     page: int
     page_size: int
     counts: dict[str, int]  # per status, plus "all" and "overdue", matching the search and the severity
+
+
+class WorkloadRow(CaseRow):
+    days_left: int | None  # local calendar days to the target; negative once overdue, empty without a target
+    waiting_since: datetime | None  # for a case waiting for approval: when the ground staff marked it done
+
+
+class WorkloadGroup(BaseModel):
+    key: Literal["overdue", "today", "soon", "week", "later"]
+    count: int
+    items: list[WorkloadRow]
+
+
+class WorkloadSection(BaseModel):
+    count: int
+    groups: list[WorkloadGroup]  # empty groups are left out
+
+
+class WorkloadOut(BaseModel):
+    overdue: int  # past the target, still waiting for a decision or with the ground staff
+    due_soon: int  # within due_soon_days, not overdue
+    due_soon_days: int
+    with_ground_staff: int
+    waiting_for_approval: int
+    decide: WorkloadSection  # needs a decision
+    implement: WorkloadSection  # with the ground staff
+    approve: list[WorkloadRow]  # marked done by the ground staff, oldest first
 
 
 class TimeTarget(BaseModel):
