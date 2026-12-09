@@ -14,7 +14,7 @@ from app.core.enums import RecommendationStatus, RecommendationType
 from app.core.timezone import LOCAL
 from app.models import AuditLog, Recommendation, User
 from app.schemas.l3_recommendations import L3RecommendationDetail, RecommendationEvent
-from app.services import audit_service, l2_recommendation_service
+from app.services import audit_service, l2_recommendation_service, rating_service
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
 from app.services.portal_suggestion_service import in_register
@@ -65,6 +65,9 @@ def change_status(
         r.status_changed_by_user_id = principal.id
         r.status_changed_at = now
         r.verified_at = now if status == RecommendationStatus.COMMENDATION_VERIFIED else None
+        if RecommendationStatus.COMMENDATION_VERIFIED in (previous, status):
+            db.flush()
+            rating_service.record_snapshot(db, r.subject_person_id, "commendation_verified")
         audit_service.record(
             db, principal, action=STATUS_CHANGE, entity_type="recommendations", entity_id=r.id,
             details={"from": previous.value, "to": status.value},
