@@ -76,6 +76,39 @@ export type AreaReport = {
   byAction: ReportRow[];
 };
 
+/** The repeat-offender watchlist: buses and operators with repeated complaints in the area. */
+export type WatchlistKind = "vehicles" | "owners";
+export type WatchlistRow = {
+  id: number; // the bus's id, or the operator's (person) id
+  name: string; // the bus number, or the operator's name
+  vehicleType: string | null;
+  buses: number | null; // operators only
+  complaints: number;
+  substantiated: number;
+  latest: string | null;
+  topCategory: string | null;
+  actions: { action: DecisionAction; count: number }[];
+};
+export type WatchlistData = {
+  kind: WatchlistKind;
+  minComplaints: number;
+  months: number;
+  unmatched: number; // complaints that cannot be grouped, left out
+  items: WatchlistRow[];
+};
+export type WatchlistCase = {
+  id: number;
+  reference: string;
+  subject: string | null;
+  status: CaseStatus;
+  registeredAt: string | null;
+  category: string | null;
+  vehicle: string | null;
+  action: DecisionAction | null;
+  outcome: DecisionOutcome | null;
+};
+export type WatchlistHint = { vehicleId: number; vehicleNumber: string; complaints: number; substantiated: number; months: number };
+
 export type CaseQuery = {
   status: CaseFilter | null;
   severity: Severity | null;
@@ -197,6 +230,7 @@ export type CaseDetail = CaseRow & {
     action: DecisionAction | null;
     outcome: DecisionOutcome | null;
   }[];
+  watchlist: WatchlistHint | null; // set when the case's bus is on the area's watchlist (Level 2 only)
   duplicates: { reference: string | null; link: "not_duplicate" | "duplicate_of" | "related" }[];
   history: HistoryEntry[];
   decision: {
