@@ -68,7 +68,7 @@ from app.schemas.l2_cases import (
     SolutionDocumentOut,
     TimeTarget,
 )
-from app.services import audit_service, l2_recommendation_service, messaging_service, solution_pdf
+from app.services import audit_service, l2_recommendation_service, messaging_service, rating_service, solution_pdf
 from app.services.auth_service import Principal
 from app.services.complaint_attachment_service import storage_root
 from app.services.complaint_intake_service import ComplaintError
@@ -620,6 +620,7 @@ def create_solution_document(
             db, officer, c, ComplaintStatus.AWAITING_IMPLEMENTATION, "solution_document.create",
             details={"solution_document_id": document.id},
         )
+        rating_service.record_snapshot(db, c.subject_person_id, "outcome_change")  # the outcome counts from now on
         db.commit()
     except Exception:
         db.rollback()

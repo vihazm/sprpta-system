@@ -29,6 +29,7 @@ from app.api.routes import (
     l2_recommendations,
     l3_audit,
     l3_cases,
+    l3_ratings,
     l3_recommendations,
     l3_reports,
     l3_statistics,
@@ -86,6 +87,8 @@ app.include_router(l3_cases.router)
 app.include_router(l3_cases.dashboard_router)
 app.include_router(l3_statistics.router)
 app.include_router(l3_recommendations.router)
+app.include_router(l3_ratings.router)
+app.include_router(l3_ratings.appeals_router)
 app.include_router(l3_reports.router)
 app.include_router(l3_audit.router)
 if settings.is_development:
