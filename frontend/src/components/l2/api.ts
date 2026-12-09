@@ -1,6 +1,7 @@
 import { api, type ApiResult } from "@/lib/api-client";
 import type { Severity } from "@/components/dashboard/severity";
 import type {
+  AreaReport,
   AreaStatistics,
   CaseDetail,
   CasePage,
@@ -179,6 +180,54 @@ export async function loadWorkload(severity: Severity | null): Promise<ApiResult
     approve: b.approve.map(toWorkloadRow),
   }));
 }
+
+// ---------------------------------------------------------------- area report
+
+export async function loadAreaReport(dateFrom: string, dateTo: string): Promise<ApiResult<AreaReport>> {
+  const params = new URLSearchParams({ date_from: dateFrom, date_to: dateTo });
+  const result = await api<{
+    area: string;
+    date_from: string;
+    date_to: string;
+    previous_from: string;
+    previous_to: string;
+    generated_at: string;
+    received: AreaReport["received"];
+    decided: AreaReport["decided"];
+    closed: AreaReport["closed"];
+    escalated: AreaReport["escalated"];
+    overdue_now: number;
+    average_decide_days: AreaReport["averageDecideDays"];
+    on_time_percent: AreaReport["onTimePercent"];
+    by_category: AreaReport["byCategory"];
+    by_severity: AreaReport["bySeverity"];
+    by_outcome: AreaReport["byOutcome"];
+    by_action: AreaReport["byAction"];
+  }>(`/api/l2/reports?${params}`);
+  return mapData(result, (b) => ({
+    area: b.area,
+    dateFrom: b.date_from,
+    dateTo: b.date_to,
+    previousFrom: b.previous_from,
+    previousTo: b.previous_to,
+    generatedAt: b.generated_at,
+    received: b.received, // the counts and rows have single-word fields, so their shape is the same on both sides
+    decided: b.decided,
+    closed: b.closed,
+    escalated: b.escalated,
+    overdueNow: b.overdue_now,
+    averageDecideDays: b.average_decide_days,
+    onTimePercent: b.on_time_percent,
+    byCategory: b.by_category,
+    bySeverity: b.by_severity,
+    byOutcome: b.by_outcome,
+    byAction: b.by_action,
+  }));
+}
+
+/** The PDF and CSV of a period are plain links: the browser downloads them with the session cookie. */
+export const reportDownload = (format: "pdf" | "csv", dateFrom: string, dateTo: string) =>
+  `/api/l2/reports/${format}?${new URLSearchParams({ date_from: dateFrom, date_to: dateTo })}`;
 
 // ---------------------------------------------------------------- one case
 

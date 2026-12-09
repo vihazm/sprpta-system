@@ -52,6 +52,30 @@ export type WorkloadData = {
   approve: WorkloadRow[]; // marked done, oldest first
 };
 
+/** The area report of a period beside the same number of days before it (UI-L2 Reports). */
+export type ReportCount = { current: number; previous: number };
+export type ReportMeasure = { current: number | null; previous: number | null };
+export type ReportRow = { key: string; label: string; current: number; previous: number };
+export type AreaReport = {
+  area: string;
+  dateFrom: string; // plain days, "2026-11-01"
+  dateTo: string;
+  previousFrom: string;
+  previousTo: string;
+  generatedAt: string;
+  received: ReportCount;
+  decided: ReportCount;
+  closed: ReportCount;
+  escalated: ReportCount;
+  overdueNow: number;
+  averageDecideDays: ReportMeasure;
+  onTimePercent: ReportMeasure;
+  byCategory: ReportRow[];
+  bySeverity: ReportRow[];
+  byOutcome: ReportRow[];
+  byAction: ReportRow[];
+};
+
 export type CaseQuery = {
   status: CaseFilter | null;
   severity: Severity | null;
