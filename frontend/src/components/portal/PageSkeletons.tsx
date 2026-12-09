@@ -218,6 +218,18 @@ export const RecommendationSkeleton = () => <FormCard rows={3} className="max-w-
 export const CasesSkeleton = () => <TableCard />;
 export const RecommendationsSkeleton = () => <TableCard rows={6} />;
 
+export function WorkloadSkeleton() {
+  return (
+    <div className={stack}>
+      <SkeletonGrid cells={[[3, "min-h-[6rem]"], [3, "min-h-[6rem]"], [3, "min-h-[6rem]"], [3, "min-h-[6rem]"]]} />
+      <TableCard rows={6} />
+    </div>
+  );
+}
+
+export const WatchlistSkeleton = () => <TableCard rows={6} />;
+export const ReportsSkeleton = () => <SkeletonCard height="min-h-[30rem]" />;
+
 export function CaseReviewSkeleton() {
   return (
     <div className={stack}>

@@ -23,6 +23,7 @@ export const NAV_ICONS = {
   sliders: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
   pulse: "M3 12h4l2-5 4 10 2-5h6",
   list: "M4 6h16M4 12h16M4 18h10M17.4 18a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0",
+  flag: "M5 21V4M5 4h12l-2.5 4L17 12H5",
   search: "M11 17.5a6.5 6.5 0 1 0 0-13a6.5 6.5 0 0 0 0 13zM20 20l-4.2-4.2",
 } as const;
 
