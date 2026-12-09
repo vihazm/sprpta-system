@@ -9,16 +9,16 @@ import { Card, CardHeading, PillButton, muted } from "@/components/dashboard/ui"
 import { notify } from "@/lib/notify";
 import { escalateCase, recordDecision } from "../api";
 import { ACTION_LABEL, LIMITS, OUTCOME_LABEL } from "../format";
-import type { CaseDetail, DecisionAction, DecisionOutcome } from "../types";
+import type { CaseDetail, DecisionAction, DecisionOutcome, Level } from "../types";
 import { SolutionDocumentForm } from "./SolutionDocumentForm";
 
 const ACTIONS = Object.entries(ACTION_LABEL).map(([key, value]) => ({ key: key as DecisionAction, value }));
 const OUTCOMES = Object.entries(OUTCOME_LABEL).map(([key, value]) => ({ key: key as DecisionOutcome, value }));
 
 // Deciding the case (UC-L2-04), then the solution document (UC-L2-05), or escalating it (UC-L2-07) at any point
-// before the document exists. The officer decides on their own: the AI suggestion is added once the AI model
-// exists. Nothing is chosen in advance.
-export function DecisionStep({ c, onChange }: { c: CaseDetail; onChange: (c: CaseDetail) => void }) {
+// before the document exists. Level 3 decides its escalated cases the same way and has nobody to escalate to.
+// The officer decides on their own: the AI suggestion is added once the AI model exists. Nothing is chosen in advance.
+export function DecisionStep({ c, level, onChange }: { c: CaseDetail; level: Level; onChange: (c: CaseDetail) => void }) {
   const [action, setAction] = useState<DecisionAction | null>(c.decision?.action ?? null);
   const [outcome, setOutcome] = useState<DecisionOutcome | null>(c.decision?.outcome ?? null);
   const [reasoning, setReasoning] = useState(c.decision?.reasoning ?? "");
@@ -36,7 +36,7 @@ export function DecisionStep({ c, onChange }: { c: CaseDetail; onChange: (c: Cas
   async function save() {
     if (!action || !outcome) return;
     setBusy(true);
-    const result = await recordDecision(c.id, { action, outcome, reasoning: reasoning.trim() });
+    const result = await recordDecision(c.id, { action, outcome, reasoning: reasoning.trim() }, level);
     setBusy(false);
     if (!result.ok) return notify.error("Could not record the decision", result.message);
     onChange(result.data);
@@ -58,7 +58,7 @@ export function DecisionStep({ c, onChange }: { c: CaseDetail; onChange: (c: Cas
       <Card>
         <CardHeading
           title="Your decision"
-          subtitle="All fields are required. You can change the decision, or still escalate, until the solution document is created."
+          subtitle={`All fields are required. You can change the decision${level === "l2" ? ", or still escalate," : ""} until the solution document is created.`}
         />
         <Field label="Action">
           <ChoiceGroup
@@ -90,10 +90,14 @@ export function DecisionStep({ c, onChange }: { c: CaseDetail; onChange: (c: Cas
         <p className={muted}>The outcome later counts towards the accused person&apos;s rating.</p>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#f1ebed] pt-3.5">
-          <PillButton className="!border-crimson !text-crimson-hover" disabled={busy} onClick={() => setEscalating(true)}>
-            <Icon name="up" size={14} />
-            Escalate to Level 3
-          </PillButton>
+          {level === "l2" ? (
+            <PillButton className="!border-crimson !text-crimson-hover" disabled={busy} onClick={() => setEscalating(true)}>
+              <Icon name="up" size={14} />
+              Escalate to Level 3
+            </PillButton>
+          ) : (
+            <span />
+          )}
           <div className="flex flex-wrap items-center gap-3">
             {unsaved && <span className={muted}>You have unsaved changes.</span>}
             <PillButton primary className="!h-11 !px-6" disabled={busy || !complete || unchanged} onClick={save}>
@@ -104,7 +108,7 @@ export function DecisionStep({ c, onChange }: { c: CaseDetail; onChange: (c: Cas
         </div>
       </Card>
 
-      {c.decision && <SolutionDocumentForm c={c} unsaved={unsaved} onChange={onChange} />}
+      {c.decision && <SolutionDocumentForm c={c} unsaved={unsaved} level={level} onChange={onChange} />}
 
       {escalating && (
         <ConfirmDialog

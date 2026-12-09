@@ -9,21 +9,31 @@ import { Card, PillButton, PillLink, muted } from "@/components/dashboard/ui";
 import { startReview } from "../api";
 import { dateTime, dueText } from "../format";
 import { isDeciding, StatusTag } from "../status";
-import type { CaseDetail } from "../types";
+import type { CaseDetail, Level } from "../types";
 import { CaseHistory, EarlierCases } from "./CaseSidePanels";
 import { CaseAiSuggestion } from "./CaseAiSuggestion";
-import { CaseOutcome } from "./CaseOutcome";
+import { CaseOutcome, EscalationReason } from "./CaseOutcome";
 import { ComplaintDetails } from "./ComplaintDetails";
 import { DecisionStep } from "./DecisionStep";
 
 // One case (UI-L2-03): its details, what the officer can do at its status, earlier cases and its history.
 // Opening a Forwarded case moves it to Under review, which the History panel then shows. A case opened from
 // another case's earlier complaints is only being looked at, so it stays Forwarded until the officer starts it.
-export function CaseReview({ initial, openedFrom = null }: { initial: CaseDetail; openedFrom?: string | null }) {
+// Level 3 opens the same screen for the cases escalated to it (UI-L3-04), with the escalation reason on top.
+export function CaseReview({
+  initial,
+  openedFrom = null,
+  level = "l2",
+}: {
+  initial: CaseDetail;
+  openedFrom?: string | null;
+  level?: Level;
+}) {
   const [c, setCase] = useState(initial);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const started = useRef(false);
+  const deciding = level === "l3" ? c.status === "escalated" : isDeciding(c.status); // Level 3 decides Escalated cases
 
   useEffect(() => {
     if (started.current || openedFrom || initial.status !== "forwarded") return;
@@ -47,9 +57,9 @@ export function CaseReview({ initial, openedFrom = null }: { initial: CaseDetail
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3.5">
           <div className="min-w-0">
-            <PillLink href="/l2/cases" className="mb-3">
+            <PillLink href={level === "l3" ? "/l3/escalated" : "/l2/cases"} className="mb-3">
               <Icon name="prev" size={12} />
-              All cases
+              {level === "l3" ? "Escalated cases" : "All cases"}
             </PillLink>
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="font-display text-[1.9rem] leading-[1.1] tracking-[-0.035em]">{c.reference}</h2>
@@ -89,12 +99,19 @@ export function CaseReview({ initial, openedFrom = null }: { initial: CaseDetail
 
       <div className="grid grid-cols-1 gap-4 min-[1200px]:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-4 min-[1200px]:col-span-8">
-          <ComplaintDetails c={c} />
-          {isDeciding(c.status) ? <DecisionStep c={c} onChange={setCase} /> : <CaseOutcome c={c} onChange={setCase} />}
+          <ComplaintDetails c={c} level={level} />
+          {deciding ? (
+            <>
+              {level === "l3" && <EscalationReason c={c} level={level} />}
+              <DecisionStep c={c} level={level} onChange={setCase} />
+            </>
+          ) : (
+            <CaseOutcome c={c} level={level} onChange={setCase} />
+          )}
         </div>
         <div className="flex min-w-0 flex-col gap-4 min-[1200px]:col-span-4">
-          {process.env.NODE_ENV === "development" && <CaseAiSuggestion key={c.id} complaintId={c.id} />}
-          <EarlierCases c={c} />
+          {process.env.NODE_ENV === "development" && <CaseAiSuggestion key={c.id} complaintId={c.id} role={level} />}
+          <EarlierCases c={c} level={level} />
           <CaseHistory history={c.history} />
         </div>
       </div>

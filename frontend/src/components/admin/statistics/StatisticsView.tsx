@@ -10,9 +10,10 @@ import { StatBox } from "@/components/dashboard/StatBox";
 import { Card, CardHeading, PillButton, muted } from "@/components/dashboard/ui";
 import { Icon } from "@/components/dashboard/icons";
 import { statusName } from "../complaint-status";
-import { loadStatistics, type CountRow, type Filters, type Option, type Statistics } from "./api";
+import { ADMIN_STATISTICS, loadStatistics, type CountRow, type Filters, type Option, type Statistics } from "./api";
 import { download, statisticsCsv } from "./csv";
 import { PERIODS, periodDates, type Period } from "./period";
+import { TeamTable } from "./TeamTable";
 import { TimeTargets } from "./TimeTargets";
 
 const SEVERITY_COLORS = Object.values(SEVERITY_COLOR); // Critical to Low
@@ -68,9 +69,17 @@ function Select({ id, label, all, options, value, onChange }: {
   );
 }
 
-// Statistics and reports for the administrator (UI-AD-11): the same measures as Level 3's statistics, with
-// personal data masked. The figures are counts and days only, so there is nothing personal to show.
-export function StatisticsView({ initial, initialFilters }: { initial: Statistics; initialFilters: Filters }) {
+// Statistics and reports for the administrator (UI-AD-11) and Level 3's Statistics (UI-L3-02): the same measures.
+// The figures are counts and days only, so there is nothing personal to show or mask.
+export function StatisticsView({
+  initial,
+  initialFilters,
+  endpoint = ADMIN_STATISTICS,
+}: {
+  initial: Statistics;
+  initialFilters: Filters;
+  endpoint?: string;
+}) {
   const [filters, setFilters] = useState(initialFilters);
   const [period, setPeriod] = useState<Period>("12m");
   const [stats, setStats] = useState(initial);
@@ -85,7 +94,7 @@ export function StatisticsView({ initial, initialFilters }: { initial: Statistic
     }
     let current = true;
     setLoading(true);
-    void loadStatistics(filters).then((result) => {
+    void loadStatistics(filters, endpoint).then((result) => {
       if (!current) return; // a newer request has replaced this one
       setLoading(false);
       setError(result.ok ? null : result.message);
@@ -94,7 +103,7 @@ export function StatisticsView({ initial, initialFilters }: { initial: Statistic
     return () => {
       current = false;
     };
-  }, [filters]);
+  }, [filters, endpoint]);
 
   const change = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
 
@@ -211,6 +220,7 @@ export function StatisticsView({ initial, initialFilters }: { initial: Statistic
             <BreakdownCard title="By severity" subtitle="As set by Level 1" items={bars(stats.bySeverity, String, severityColor)} className="min-[1200px]:col-span-4" />
             <BreakdownCard title="By medium" subtitle="How the complaints arrived" items={bars(stats.byMedium)} className="min-[1200px]:col-span-4" />
             <TimeTargets stats={stats} className="min-[1200px]:col-span-8" />
+            <TeamTable teams={stats.teams} className="min-[1200px]:col-span-12" />
           </>
         )}
       </div>

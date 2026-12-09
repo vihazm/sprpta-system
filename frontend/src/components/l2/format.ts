@@ -140,9 +140,18 @@ const HISTORY_TEXT: Record<string, string> = {
   "duplicate.decide": "Duplicate check decided",
   "complaint.bus_selected": "Bus confirmed against the daily records",
   "complaint.bus_cleared": "Bus selection cleared",
+  "complaint.reject": "Complaint rejected",
+  "complaint.withdraw_portal": "Complaint withdrawn by the complainant",
+  "recommendation.create": "Recommendation entered",
+  "recommendation.submit_portal": "Suggestion sent through the portal",
+  "recommendation.accept_portal": "Portal suggestion accepted by Level 1",
+  "recommendation.reject_portal": "Portal suggestion rejected by Level 1",
+  "recommendation.withdraw_portal": "Portal suggestion withdrawn",
+  "recommendation.status_change": "Recommendation status changed",
+  "report.export": "Report exported",
 };
 
-/** What happened, in words, for the History panel. */
-export function historyText(entry: HistoryEntry): string {
+/** What happened, in words, for the History panel and the dashboards' recent activity. */
+export function historyText(entry: Pick<HistoryEntry, "action">): string {
   return HISTORY_TEXT[entry.action] ?? entry.action.replace(/[._]/g, " ").replace(/^\w/, (l) => l.toUpperCase());
 }

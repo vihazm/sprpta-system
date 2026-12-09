@@ -2,13 +2,14 @@ import Link from "next/link";
 import { Note } from "@/components/dashboard/Note";
 import { Card, CardHeading, Chip, muted } from "@/components/dashboard/ui";
 import { ACTION_LABEL, dateTime, historyText, OUTCOME_LABEL, shortDate } from "../format";
-import type { CaseDetail, HistoryEntry } from "../types";
+import type { CaseDetail, HistoryEntry, Level } from "../types";
 
 const earlierRow = "-mx-2 flex flex-col gap-1 rounded-xl px-2 py-2.5";
 
 // Earlier complaints against the same vehicle or person, with what was decided on them. A case of the officer's
 // own area opens for reference only, so looking at it does not start its review; another area's case is a summary.
-export function EarlierCases({ c }: { c: CaseDetail }) {
+// For Level 3 the cases that open are the ones escalated to it.
+export function EarlierCases({ c, level = "l2" }: { c: CaseDetail; level?: Level }) {
   return (
     <Card className="gap-3">
       <CardHeading title="Earlier complaints" subtitle="Against the same vehicle or person, in any area" />
@@ -41,13 +42,16 @@ export function EarlierCases({ c }: { c: CaseDetail }) {
             <li key={e.id} className="border-t border-[#f1ebed] first:border-t-0">
               {e.ownArea ? (
                 <Link
-                  href={`/l2/cases/${e.id}?from=${encodeURIComponent(c.reference)}`}
+                  href={`/${level}/cases/${e.id}?from=${encodeURIComponent(c.reference)}`}
                   className={`focus-ring ${earlierRow} hover:bg-[#f7f4f5]`}
                 >
                   {content}
                 </Link>
               ) : (
-                <div className={earlierRow} title="A case of another area. Only its officer can open it.">
+                <div
+                  className={earlierRow}
+                  title={level === "l3" ? "This case was not escalated to Level 3." : "A case of another area. Only its officer can open it."}
+                >
                   {content}
                 </div>
               )}

@@ -8,11 +8,25 @@ import { Card, CardHeading, PillButton, muted } from "@/components/dashboard/ui"
 import { notify } from "@/lib/notify";
 import { approveCase, solutionDocumentUrl } from "../api";
 import { ACTION_LABEL, dateTime, OUTCOME_LABEL } from "../format";
-import type { CaseDetail } from "../types";
+import type { CaseDetail, Level } from "../types";
+
+/** Why Level 2 escalated the case, and who did it. */
+export function EscalationReason({ c, level }: { c: CaseDetail; level: Level }) {
+  if (!c.escalation) return null;
+  return (
+    <Card>
+      <CardHeading title="Escalated to Level 3" subtitle={`By ${c.escalation.escalatedBy} · ${dateTime(c.escalation.escalatedAt)}`} />
+      <p className="whitespace-pre-line text-[0.86rem] leading-[1.6]">
+        <b className="font-extrabold">Reason.</b> {c.escalation.reason}
+      </p>
+      {level === "l2" && c.status === "escalated" && <Note>Level 3 decides this case now. It is read-only for you.</Note>}
+    </Card>
+  );
+}
 
 // What happened to a case that is past the decision step. Read-only. An escalated case shows the escalation and,
 // once Level 3 has decided it, Level 3's decision and solution document as well.
-export function CaseOutcome({ c, onChange }: { c: CaseDetail; onChange: (c: CaseDetail) => void }) {
+export function CaseOutcome({ c, level, onChange }: { c: CaseDetail; level: Level; onChange: (c: CaseDetail) => void }) {
   const decision = c.decision;
   const document = c.solutionDocument;
   const work = c.implementation;
@@ -21,7 +35,7 @@ export function CaseOutcome({ c, onChange }: { c: CaseDetail; onChange: (c: Case
 
   async function approve() {
     setBusy(true);
-    const result = await approveCase(c.id);
+    const result = await approveCase(c.id, level);
     setBusy(false);
     setApproving(false);
     if (!result.ok) return notify.error("Could not approve the case", result.message);
@@ -31,15 +45,7 @@ export function CaseOutcome({ c, onChange }: { c: CaseDetail; onChange: (c: Case
 
   return (
     <>
-      {c.escalation && (
-        <Card>
-          <CardHeading title="Escalated to Level 3" subtitle={`By ${c.escalation.escalatedBy} · ${dateTime(c.escalation.escalatedAt)}`} />
-          <p className="whitespace-pre-line text-[0.86rem] leading-[1.6]">
-            <b className="font-extrabold">Reason.</b> {c.escalation.reason}
-          </p>
-          {c.status === "escalated" && <Note>Level 3 decides this case now. It is read-only for you.</Note>}
-        </Card>
-      )}
+      <EscalationReason c={c} level={level} />
 
       {(decision || document) && (
         <Card>
@@ -77,7 +83,7 @@ export function CaseOutcome({ c, onChange }: { c: CaseDetail; onChange: (c: Case
                 {document.details && <p className="mt-1 whitespace-pre-line text-[0.81rem]">{document.details}</p>}
               </div>
               <a
-                href={solutionDocumentUrl(c.id)}
+                href={solutionDocumentUrl(c.id, level)}
                 target="_blank"
                 rel="noopener"
                 className="focus-ring inline-flex h-[2.1rem] items-center gap-[0.45rem] rounded-full border-[1.5px] border-crimson bg-crimson px-[0.95rem] text-[0.78rem] font-bold text-white transition-colors hover:bg-crimson-hover"
