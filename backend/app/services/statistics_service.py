@@ -3,7 +3,7 @@
 Every figure is a SQL aggregate. Only registered complaints are counted: drafts and portal submissions still waiting
 for Level 1 have not entered the case flow. The period is matched against the registration date, in local time.
 The results hold counts and days only, never a name or a contact, so they are already masked for the administrator
-and Level 3 can reuse this service as it is. "Team" statistics wait until the client defines a team.
+and Level 3 reuses this service as it is. The client has not defined a "team", so a team is an area for now.
 
 Time targets are calendar days from registration, without the time a complaint spent Incomplete: a stage is on
 time when it finished by the end of its target day (0 days means the same day).
@@ -11,7 +11,7 @@ time when it finished by the end of its target day (0 days means the same day).
 
 from datetime import datetime, time, timedelta
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import ComplaintStatus
@@ -26,6 +26,7 @@ from app.schemas.statistics import (
     StatisticsFilters,
     StatisticsOut,
     TargetRow,
+    TeamRow,
 )
 from app.services.l2_case_service import overdue
 
@@ -129,12 +130,37 @@ def _overdue(db: Session, conditions: list) -> Overdue:
             select(waiting, func.count())
             .select_from(Complaint)
             .join(Severity, Severity.id == Complaint.severity_id)
-            .where(*conditions, overdue())
+            .where(*conditions, or_(overdue(), overdue(level3=True)))  # Level 3's cases count as well
             .group_by(waiting)
         ).all()
     )
     deciding, closing = counts.get(True, 0), counts.get(False, 0)
     return Overdue(total=deciding + closing, awaiting_decision=deciding, awaiting_close=closing)
+
+
+def _teams(db: Session, conditions: list) -> list[TeamRow]:
+    """One row per area: how many complaints it has, how many are closed or overdue, and how many decided on time."""
+    decided, decided_on_time, _ = _stage(Complaint.decided_at, Severity.decide_days)
+    rows = db.execute(
+        select(
+            Area.name,
+            func.count(Complaint.id),
+            func.count().filter(Complaint.status == ComplaintStatus.CLOSED),
+            func.count().filter(or_(overdue(), overdue(level3=True))),
+            decided,
+            decided_on_time,
+        )
+        .select_from(Complaint)
+        .join(Area, Area.id == Complaint.area_id)
+        .join(Severity, Severity.id == Complaint.severity_id)
+        .where(*conditions)
+        .group_by(Area.id)
+        .order_by(Area.name)
+    ).all()
+    return [
+        TeamRow(area=name, total=total, closed=closed, overdue=late, decided=done, decided_on_time=on_time)
+        for name, total, closed, late, done, on_time in rows
+    ]
 
 
 def _options(db: Session) -> FilterOptions:
@@ -166,5 +192,6 @@ def statistics(db: Session, f: StatisticsFilters) -> StatisticsOut:
         by_month=[CountRow(key=m, count=n) for m, n in by_month],
         time_targets=_time_targets(db, f, conditions),
         overdue=_overdue(db, conditions),
+        teams=_teams(db, conditions),
         options=_options(db),
     )
