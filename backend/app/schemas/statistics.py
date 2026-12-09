@@ -53,6 +53,17 @@ class Overdue(BaseModel):
     awaiting_close: int  # decided, past close-by
 
 
+class TeamRow(BaseModel):
+    """A team is an area until the client defines one. Counts only."""
+
+    area: str
+    total: int
+    closed: int
+    overdue: int
+    decided: int  # complaints that have a solution document
+    decided_on_time: int  # of those, decided by the decide-by target
+
+
 class StatisticsOut(BaseModel):
     total: int
     by_status: list[CountRow]
@@ -63,4 +74,5 @@ class StatisticsOut(BaseModel):
     by_month: list[CountRow]
     time_targets: list[TargetRow]  # one row per severity, then "All severities"
     overdue: Overdue
+    teams: list[TeamRow]  # one row per area
     options: FilterOptions
