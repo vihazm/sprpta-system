@@ -30,6 +30,26 @@ export type CaseRow = {
   dueKind: DueKind | null;
   dueAt: string | null;
   overdue: boolean;
+  dueSoon: boolean; // not overdue yet, and the target is at most the due-soon days away
+};
+
+/** The workload board's groups, by the calendar days left to the target. */
+export type WorkloadGroupKey = "overdue" | "today" | "soon" | "week" | "later";
+export type WorkloadRow = CaseRow & {
+  daysLeft: number | null; // negative once overdue
+  waitingSince: string | null; // for a case waiting for approval: when the ground staff marked it done
+};
+export type WorkloadGroup = { key: WorkloadGroupKey; count: number; items: WorkloadRow[] };
+export type WorkloadSection = { count: number; groups: WorkloadGroup[] };
+export type WorkloadData = {
+  overdue: number;
+  dueSoon: number;
+  dueSoonDays: number;
+  withGroundStaff: number;
+  waitingForApproval: number;
+  decide: WorkloadSection; // needs a decision
+  implement: WorkloadSection; // with the ground staff
+  approve: WorkloadRow[]; // marked done, oldest first
 };
 
 export type CaseQuery = {

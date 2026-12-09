@@ -11,6 +11,10 @@ import type {
   DecisionAction,
   DecisionOutcome,
   Level,
+  WorkloadData,
+  WorkloadGroup,
+  WorkloadRow,
+  WorkloadSection,
   RecommendationDetail,
   RecommendationPage,
   RecommendationRow,
@@ -35,6 +39,7 @@ export type CaseRowIn = {
   due_kind: CaseRow["dueKind"];
   due_at: string | null;
   overdue: boolean;
+  due_soon: boolean;
 };
 
 export type RecommendationIn = {
@@ -62,6 +67,7 @@ export function toRow(r: CaseRowIn): CaseRow {
     dueKind: r.due_kind,
     dueAt: r.due_at,
     overdue: r.overdue,
+    dueSoon: r.due_soon,
   };
 }
 
@@ -138,6 +144,40 @@ export async function listCases(query: CaseQuery): Promise<ApiResult<CasePage>> 
     `${CASES}?${params}`,
   );
   return mapData(result, (b) => ({ items: b.items.map(toRow), total: b.total, page: b.page, pageSize: b.page_size, counts: b.counts }));
+}
+
+// ---------------------------------------------------------------- workload board
+
+type WorkloadRowIn = CaseRowIn & { days_left: number | null; waiting_since: string | null };
+type WorkloadSectionIn = { count: number; groups: { key: WorkloadGroup["key"]; count: number; items: WorkloadRowIn[] }[] };
+
+const toWorkloadRow = (r: WorkloadRowIn): WorkloadRow => ({ ...toRow(r), daysLeft: r.days_left, waitingSince: r.waiting_since });
+const toSection = (s: WorkloadSectionIn): WorkloadSection => ({
+  count: s.count,
+  groups: s.groups.map((g) => ({ key: g.key, count: g.count, items: g.items.map(toWorkloadRow) })),
+});
+
+export async function loadWorkload(severity: Severity | null): Promise<ApiResult<WorkloadData>> {
+  const result = await api<{
+    overdue: number;
+    due_soon: number;
+    due_soon_days: number;
+    with_ground_staff: number;
+    waiting_for_approval: number;
+    decide: WorkloadSectionIn;
+    implement: WorkloadSectionIn;
+    approve: WorkloadRowIn[];
+  }>(`/api/l2/workload${severity ? `?severity=${severity}` : ""}`);
+  return mapData(result, (b) => ({
+    overdue: b.overdue,
+    dueSoon: b.due_soon,
+    dueSoonDays: b.due_soon_days,
+    withGroundStaff: b.with_ground_staff,
+    waitingForApproval: b.waiting_for_approval,
+    decide: toSection(b.decide),
+    implement: toSection(b.implement),
+    approve: b.approve.map(toWorkloadRow),
+  }));
 }
 
 // ---------------------------------------------------------------- one case
