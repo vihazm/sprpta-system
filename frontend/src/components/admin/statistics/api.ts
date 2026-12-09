@@ -1,6 +1,6 @@
 import { api, type ApiResult } from "@/lib/api-client";
 
-// The call behind the Statistics and reports page. The API speaks snake_case and the components camelCase, so the
+// The call behind the Statistics and reports page, and Level 3's Statistics page, which reads the same figures. The API speaks snake_case and the components camelCase, so the
 // conversion happens here and nowhere else.
 
 export type Filters = {
@@ -14,6 +14,8 @@ export type Filters = {
 
 export type CountRow = { key: string; count: number };
 export type Option = { id: number; name: string };
+/** A team is an area until the client defines one. */
+export type Team = { area: string; total: number; closed: number; overdue: number; decided: number; decidedOnTime: number };
 export type Stage = { targetDays: number | null; finished: number; onTime: number; averageDays: number | null };
 export type TargetRow = { severity: string; forward: Stage; decide: Stage; close: Stage };
 
@@ -27,6 +29,7 @@ export type Statistics = {
   byMonth: CountRow[];
   timeTargets: TargetRow[];
   overdue: { total: number; awaitingDecision: number; awaitingClose: number };
+  teams: Team[];
   options: { areas: Option[]; categories: Option[]; severities: Option[]; mediums: Option[] };
 };
 
@@ -42,6 +45,7 @@ type StatisticsIn = {
   by_month: CountRow[];
   time_targets: { severity: string; forward: StageIn; decide: StageIn; close: StageIn }[];
   overdue: { total: number; awaiting_decision: number; awaiting_close: number };
+  teams: { area: string; total: number; closed: number; overdue: number; decided: number; decided_on_time: number }[];
   options: Statistics["options"];
 };
 
@@ -52,7 +56,10 @@ const toStage = (s: StageIn): Stage => ({
   averageDays: s.average_days,
 });
 
-export async function loadStatistics(filters: Filters): Promise<ApiResult<Statistics>> {
+export const ADMIN_STATISTICS = "/api/admin/statistics";
+export const L3_STATISTICS = "/api/l3/statistics";
+
+export async function loadStatistics(filters: Filters, endpoint = ADMIN_STATISTICS): Promise<ApiResult<Statistics>> {
   const params = new URLSearchParams();
   const set = (name: string, value: string) => value && params.set(name, value);
   set("date_from", filters.from);
@@ -62,7 +69,7 @@ export async function loadStatistics(filters: Filters): Promise<ApiResult<Statis
   set("severity_id", filters.severityId);
   set("medium_id", filters.mediumId);
 
-  const result = await api<StatisticsIn>(`/api/admin/statistics?${params}`);
+  const result = await api<StatisticsIn>(`${endpoint}?${params}`);
   if (!result.ok) return result;
   const body = result.data;
   return {
@@ -86,6 +93,14 @@ export async function loadStatistics(filters: Filters): Promise<ApiResult<Statis
         awaitingDecision: body.overdue.awaiting_decision,
         awaitingClose: body.overdue.awaiting_close,
       },
+      teams: body.teams.map((t) => ({
+        area: t.area,
+        total: t.total,
+        closed: t.closed,
+        overdue: t.overdue,
+        decided: t.decided,
+        decidedOnTime: t.decided_on_time,
+      })),
       options: body.options,
     },
   };
