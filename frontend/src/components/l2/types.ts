@@ -11,6 +11,9 @@ export type CaseStatus =
   | "escalated"
   | "closed";
 
+/** Level 3 decides the cases escalated to it with the same screens, so the case calls take the level too. */
+export type Level = "l2" | "l3";
+
 /** A status to filter the cases by, or Overdue. */
 export type CaseFilter = CaseStatus | "overdue";
 export type CaseSort = "urgent" | "newest";
