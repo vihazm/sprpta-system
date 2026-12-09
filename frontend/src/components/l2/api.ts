@@ -76,6 +76,23 @@ export function toRecommendation(r: RecommendationIn): RecommendationRow {
   };
 }
 
+export type RecommendationDetailIn = RecommendationIn & {
+  details: string;
+  medium: string | null;
+  person: string | null;
+  entered_by: string;
+  status_changed_at: string | null;
+};
+
+export const toRecommendationDetail = (r: RecommendationDetailIn): RecommendationDetail => ({
+  ...toRecommendation(r),
+  details: r.details,
+  medium: r.medium,
+  person: r.person,
+  enteredBy: r.entered_by,
+  statusChangedAt: r.status_changed_at,
+});
+
 // ---------------------------------------------------------------- dashboard and list
 
 export async function loadDashboard(): Promise<ApiResult<DashboardData>> {
@@ -312,12 +329,17 @@ export const solutionDocumentUrl = (caseId: number, level: Level = "l2") => `${c
 
 // ---------------------------------------------------------------- recommendations
 
-export async function listRecommendations(query: {
-  type: RecommendationType | null;
-  status: RecommendationStatus | null;
-  search: string;
-  page: number;
-}): Promise<ApiResult<RecommendationPage>> {
+const recommendationsOf = (level: Level) => `/api/${level}/recommendations`; // the register Level 2 and Level 3 share
+
+export async function listRecommendations(
+  query: {
+    type: RecommendationType | null;
+    status: RecommendationStatus | null;
+    search: string;
+    page: number;
+  },
+  level: Level = "l2",
+): Promise<ApiResult<RecommendationPage>> {
   const params = new URLSearchParams({ page: String(query.page) });
   if (query.type) params.set("type", query.type);
   if (query.status) params.set("status", query.status);
@@ -328,7 +350,7 @@ export async function listRecommendations(query: {
     page: number;
     page_size: number;
     counts: Record<string, number>;
-  }>(`/api/l2/recommendations?${params}`);
+  }>(`${recommendationsOf(level)}?${params}`);
   return mapData(result, (b) => ({
     items: b.items.map(toRecommendation),
     total: b.total,
@@ -339,21 +361,5 @@ export async function listRecommendations(query: {
 }
 
 export async function loadRecommendation(id: number): Promise<ApiResult<RecommendationDetail>> {
-  const result = await api<
-    RecommendationIn & {
-      details: string;
-      medium: string | null;
-      person: string | null;
-      entered_by: string;
-      status_changed_at: string | null;
-    }
-  >(`/api/l2/recommendations/${id}`);
-  return mapData(result, (r) => ({
-    ...toRecommendation(r),
-    details: r.details,
-    medium: r.medium,
-    person: r.person,
-    enteredBy: r.entered_by,
-    statusChangedAt: r.status_changed_at,
-  }));
+  return mapData(await api<RecommendationDetailIn>(`${recommendationsOf("l2")}/${id}`), toRecommendationDetail);
 }

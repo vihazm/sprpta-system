@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { Icon } from "@/components/dashboard/icons";
 import { Note } from "@/components/dashboard/Note";
-import { Card, CardHeading, Chip, muted } from "@/components/dashboard/ui";
+import { Card, CardHeading, Chip, PillLink, muted } from "@/components/dashboard/ui";
 import { RECOMMENDATION_STATUS_LABEL, RECOMMENDATION_TONE, RECOMMENDATION_TYPE_LABEL, shortDate } from "@/components/l2/format";
 import type { RecommendationStatus } from "@/components/l2/types";
 import type { L3DashboardData } from "../types";
@@ -18,7 +19,11 @@ export function RecommendationsCard({
 
   return (
     <Card className={className}>
-      <CardHeading title="Recommendations" subtitle={`${counts.all} in the register · only you change their status`} />
+      <CardHeading
+        title="Recommendations"
+        subtitle={`${counts.all} in the register · only you change their status`}
+        action={<PillLink href="/l3/recommendations">Open register</PillLink>}
+      />
       {statuses.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {statuses.map((s) => (
@@ -31,7 +36,8 @@ export function RecommendationsCard({
       {latest.length === 0 && <Note>No recommendations have been entered yet.</Note>}
       <ul className="m-0 flex list-none flex-col p-0">
         {latest.map((item) => (
-          <li key={item.id} className="flex items-center gap-3 border-t border-[#f1ebed] py-2.5 first:border-t-0 first:pt-0">
+          <li key={item.id} className="border-t border-[#f1ebed] first:border-t-0">
+            <Link href={`/l3/recommendations/${item.id}`} className="focus-ring flex items-center gap-3 rounded-xl py-2.5 hover:bg-[#faf6f7]">
             <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-crimson/10 text-crimson-hover">
               <Icon name="bulb" size={17} />
             </span>
@@ -42,6 +48,7 @@ export function RecommendationsCard({
               </span>
             </span>
             <Chip tone={RECOMMENDATION_TONE[item.status]}>{RECOMMENDATION_STATUS_LABEL[item.status]}</Chip>
+            </Link>
           </li>
         ))}
       </ul>

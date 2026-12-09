@@ -1,4 +1,4 @@
-import type { CaseRow, RecommendationRow } from "@/components/l2/types";
+import type { CaseRow, RecommendationDetail, RecommendationRow, RecommendationStatus } from "@/components/l2/types";
 
 // Shapes used by the Level 3 chairman screens (UC-L3-01, UC-L3-02), in the components' camelCase.
 
@@ -47,3 +47,14 @@ export type L3DashboardData = {
   recommendations: { counts: Record<string, number>; latest: RecommendationRow[] };
   activity: Activity[];
 };
+
+/** One line of a recommendation's History, from the audit trail. A status change also has the two statuses. */
+export type RecommendationEvent = {
+  occurredAt: string;
+  actor: string | null;
+  action: string;
+  fromStatus: RecommendationStatus | null;
+  toStatus: RecommendationStatus | null;
+};
+
+export type ManagedRecommendation = RecommendationDetail & { history: RecommendationEvent[] };

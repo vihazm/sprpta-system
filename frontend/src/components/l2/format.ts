@@ -140,6 +140,12 @@ const HISTORY_TEXT: Record<string, string> = {
   "duplicate.decide": "Duplicate check decided",
   "complaint.bus_selected": "Bus confirmed against the daily records",
   "complaint.bus_cleared": "Bus selection cleared",
+  "recommendation.create": "Recommendation entered",
+  "recommendation.submit_portal": "Suggestion sent through the portal",
+  "recommendation.accept_portal": "Portal suggestion accepted by Level 1",
+  "recommendation.reject_portal": "Portal suggestion rejected by Level 1",
+  "recommendation.withdraw_portal": "Portal suggestion withdrawn",
+  "recommendation.status_change": "Recommendation status changed",
 };
 
 /** What happened, in words, for the History panel and the dashboards' recent activity. */
