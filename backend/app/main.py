@@ -27,6 +27,7 @@ from app.api.routes import (
     l2_cases,
     l2_dashboard,
     l2_recommendations,
+    l2_reports,
     l2_workload,
     l3_audit,
     l3_cases,
@@ -84,6 +85,7 @@ app.include_router(l1_recommendations.router)
 app.include_router(l2_dashboard.router)
 app.include_router(l2_cases.router)
 app.include_router(l2_recommendations.router)
+app.include_router(l2_reports.router)
 app.include_router(l2_workload.router)
 app.include_router(l3_cases.router)
 app.include_router(l3_cases.dashboard_router)
