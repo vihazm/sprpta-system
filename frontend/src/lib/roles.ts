@@ -93,7 +93,7 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Recommendations", href: "/l3/recommendations", icon: "bulb" },
     { label: "Reports", href: "/l3/reports", icon: "report" },
     { label: "Audit trail", href: "/l3/audit", icon: "clock" },
-    { label: "Ratings", icon: "star" },
+    { label: "Ratings", href: "/l3/ratings", icon: "star" },
     { label: "Appeals", icon: "scales" },
   ],
   admin: [
