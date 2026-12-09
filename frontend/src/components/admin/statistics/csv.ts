@@ -30,6 +30,10 @@ export function statisticsCsv(stats: Statistics, filters: string[], labels: { st
   lines.push(line(["Overdue now", "Past close-by", stats.overdue.awaitingClose]));
   lines.push("");
 
+  lines.push(line(["Team (area)", "Complaints", "Closed", "Overdue now", "Decided", "Decided on time"]));
+  for (const t of stats.teams) lines.push(line([t.area, t.total, t.closed, t.overdue, t.decided, t.decidedOnTime]));
+  lines.push("");
+
   lines.push(line(["Time target", "Severity", "Target days", "Finished", "On time", "Average days"]));
   for (const row of stats.timeTargets) {
     for (const [stage, s] of [["Forward by", row.forward], ["Decide by", row.decide], ["Close by", row.close]] as [string, Stage][]) {
