@@ -5,9 +5,9 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 
-from app.core.enums import ComplaintStatus
+from app.core.enums import ComplaintStatus, MessageType
 from app.core.roles import UserRole
-from app.models import AuditLog, CaseDecision, Complaint, Escalation, ImplementationRecord, SolutionDocument
+from app.models import AuditLog, CaseDecision, Complaint, Escalation, ImplementationRecord, OutboundMessage, SolutionDocument
 from tests.conftest import make_user, sign_in
 from tests.test_l2_cases import area, decide, forwarded  # noqa: F401  (area is a fixture)
 
@@ -166,6 +166,8 @@ def test_level_three_decides_creates_the_document_and_approves_its_own_case(clie
     actions = db.scalars(select(AuditLog.action).where(AuditLog.complaint_id == case.id).order_by(AuditLog.id)).all()
     assert [a for a in actions if a in steps] == ["decision.create", "solution_document.create", "implementation.approve"]
     assert db.get(Complaint, case.id).closed_at is not None
+    sent = db.scalars(select(OutboundMessage.message_type).where(OutboundMessage.complaint_id == case.id)).all()
+    assert set(sent) == {MessageType.DECIDED, MessageType.CLOSED}  # the complainant hears at the decision and at closing
 
 
 def test_level_three_needs_a_decision_before_the_document_and_cannot_decide_twice(client, db, chair):
