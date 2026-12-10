@@ -10,7 +10,12 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // The AI suggestion can take up to a minute (the backend gives the model 60 s). Next.js forwards /api/* and gives up
   // after 30 s by default, which showed "Something went wrong" while the backend was still working.
-  experimental: { proxyTimeout: 90_000 },
+  //
+  // Next.js also holds only the first 10 MB of a request body while it forwards it. The evidence files are allowed up
+  // to 25 MB (audio) and 50 MB (video), and anything bigger than 10 MB hung for the whole timeout and then failed with
+  // a server error. 55 MB covers the biggest allowed file plus the form around it; the backend still refuses a file
+  // that is too big for its kind, with a clear message.
+  experimental: { proxyTimeout: 90_000, proxyClientMaxBodySize: "55mb" },
   turbopack: {
     rules: {
       "*.css": {
