@@ -43,6 +43,17 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _BUS = re.compile(r"(?<![A-Za-z0-9])([A-Z]{1,3})[\s-]?(\d{4})(?![A-Za-z0-9]|-\d)", re.IGNORECASE)
 _ISO_DATE = re.compile(r"(?<!\d)(20\d{2})-(\d{1,2})-(\d{1,2})(?!\d)")
 _DMY_DATE = re.compile(r"(?<!\d)(\d{1,2})[/.](\d{1,2})[/.](20\d{2})(?!\d)")
+_MONTHS = {
+    name: number
+    for number, names in enumerate(
+        (("january", "jan"), ("february", "feb"), ("march", "mar"), ("april", "apr"), ("may",), ("june", "jun"),
+         ("july", "jul"), ("august", "aug"), ("september", "sep", "sept"), ("october", "oct"), ("november", "nov"),
+         ("december", "dec")), start=1,
+    )
+    for name in names
+}
+_DAY_MONTH = re.compile(r"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([A-Za-z]{3,9})\.?,?\s+(20\d{2})(?!\d)")
+_MONTH_DAY = re.compile(r"(?<![A-Za-z])([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})(?!\d)")
 _TIME = re.compile(r"(?<!\d)(\d{1,2})[:.](\d{2})\s*([ap]\.?m\.?)?", re.IGNORECASE)
 _TIME_WORD = re.compile(r"\bat\s+(\d{1,2})\s*([ap]\.?m\.?)", re.IGNORECASE)
 _MOBILE = re.compile(r"(?<!\d)(?:\+94|0)[\s-]?7\d[\s-]?\d{3}[\s-]?\d{4}(?!\d)")
@@ -86,6 +97,12 @@ def _dates(text: str) -> list[tuple[date, re.Match[str]]]:
         found.append((m, (int(m.group(1)), int(m.group(2)), int(m.group(3)))))  # type: ignore[arg-type]
     for m in _DMY_DATE.finditer(text):
         found.append((m, (int(m.group(3)), int(m.group(2)), int(m.group(1)))))  # type: ignore[arg-type]
+    for m in _DAY_MONTH.finditer(text):  # 15 January 2026, 15th Jan 2026
+        if (month := _MONTHS.get(m.group(2).lower())) is not None:
+            found.append((m, (int(m.group(3)), month, int(m.group(1)))))  # type: ignore[arg-type]
+    for m in _MONTH_DAY.finditer(text):  # January 15, 2026
+        if (month := _MONTHS.get(m.group(1).lower())) is not None:
+            found.append((m, (int(m.group(3)), month, int(m.group(2)))))  # type: ignore[arg-type]
     result: list[tuple[date, re.Match[str]]] = []
     today = datetime.now(LOCAL).date()
     for m, (y, mo, d) in found:  # type: ignore[misc]
@@ -183,7 +200,10 @@ def analyze_text(db: Session, raw: str, *, known_date: date | None = None) -> An
         extracted.fare = m.group(1).replace(",", "")
         note("fare", m)
 
-    sentence = re.split(r"(?<=[.!?])\s+|\n", text, maxsplit=1)[0].strip()
+    # The subject is the first sentence that says what happened, not a greeting or the sender introducing themselves.
+    sentences = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n", text) if x.strip()]
+    intro = re.compile(r"(?i)^(?:hello|hi|dear|good (?:morning|evening|afternoon)|my name is|name\s*:|i am\b|this is\b|call me|my (?:number|phone|mobile))")
+    sentence = next((x for x in sentences if not intro.match(x)), sentences[0] if sentences else "")
     extracted.subject = sentence[:120] or None
     summary = text if len(text) <= 300 else text[:297].rstrip() + "..."
 

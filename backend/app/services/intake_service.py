@@ -9,6 +9,7 @@ import hashlib
 import re
 import time
 import unicodedata
+from email.utils import parseaddr
 from datetime import date, datetime
 from typing import Any
 
@@ -23,6 +24,7 @@ from app.models import (
     ComplaintCategory,
     ComplaintIntake,
     ComplaintMedium,
+    ComplaintTargetType,
 )
 from app.schemas.l1_intake import CorrectionOut, FeedbackBody, IntakeOut
 from app.services import audit_service, llm_extractor
@@ -59,7 +61,80 @@ class Reading:
         self.status, self.language, self.ms = status, language, ms
 
 
-def run_pipeline(db: Session, text: str, *, known_date: date | None = None, header_email: str | None = None) -> Reading:
+_PLACE = r"[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}"
+_AT_PLACE = re.compile(rf"\b(?:near|at)\s+({_PLACE}(?:\s+(?i:bus\s+stand|bus\s+stop|bus\s+station|junction|depot|stand|station))?)")
+_FROM_TO = re.compile(rf"\bfrom\s+({_PLACE})\s+to\s+({_PLACE})")
+_OWN_NAME = re.compile(r"(?i:\bmy name is|\bname\s*:)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,3})")
+# Words that say who the complaint is about, in English, Sinhala and Tamil. Only these two roles are read from text:
+# "owner" appears in too many unrelated sentences to be trusted.
+_AGAINST = {
+    "conductor": ("conductor", "කොන්දොස්තර", "நடத்துனர்"),
+    "driver": ("driver", "රියදුරු", "ஓட்டுநர்"),
+}
+_NAMED = re.compile(r"(?i:\b(conductor|driver)\b)\s+(?:named|called|name is|by the name of)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})")
+_TICKET_NO = re.compile(r"(?i:ticket\s*(?:no\.?|number|#)\s*:?)\s*([A-Za-z0-9-]{3,20})")
+_TRISHAW = re.compile(r"(?i)\b(?:trishaw|tuk[- ]?tuk|three[- ]wheeler)\b")
+
+
+def _read_patterns(text: str) -> tuple[dict[str, str | None], dict[str, str]]:
+    """Values that are written in the complaint and follow a plain pattern. Each one is a quote of the text itself,
+    so it is traceable; anything not found is simply absent."""
+    found: dict[str, str | None] = {}
+    quotes: dict[str, str] = {}
+    if m := _AT_PLACE.search(text):
+        found["incident_location"], quotes["incident_location"] = m.group(1), m.group(0)
+    if m := _FROM_TO.search(text):
+        found["origin"], found["destination"] = m.group(1), m.group(2)
+        quotes["origin"] = quotes["destination"] = m.group(0)
+    if m := _OWN_NAME.search(text):
+        found["complainant_name"], quotes["complainant_name"] = m.group(1), m.group(0)
+    lowered = text.lower()
+    roles = [role for role, words in _AGAINST.items() if any(w in lowered for w in words)]
+    if len(roles) == 1:  # both named: the officer decides
+        found["complaint_against"] = roles[0].capitalize()
+    for m in _NAMED.finditer(text):
+        role = m.group(1).lower()
+        found[f"reported_{role}_name"], quotes[f"reported_{role}_name"] = m.group(2), m.group(0)
+    if m := _TICKET_NO.search(text):
+        found["ticket_number"], quotes["ticket_number"] = m.group(1), m.group(0)
+    if m := _TRISHAW.search(text):
+        found["vehicle_type"], quotes["vehicle_type"] = "trishaw", m.group(0)
+    return found, quotes
+
+
+def _special_notes(data: dict[str, Any]) -> str | None:
+    """A short note made only of values that were read from the complaint, so it states nothing the source does not.
+
+    It repeats details that have no field of their own on the form (the journey, the time, the fare). It never
+    says what happened or who was at fault.
+    """
+    parts: list[str] = []
+    if data.get("origin") and data.get("destination"):
+        parts.append(f"travelling from {data['origin']} to {data['destination']}")
+    if data.get("incident_time"):
+        parts.append(f"at about {data['incident_time']}")
+    if data.get("fare_amount") is not None:
+        parts.append(f"fare reported as LKR {data['fare_amount']:g}")
+    if data.get("ticket_number"):
+        parts.append(f"ticket number {data['ticket_number']}")
+    return ("Passenger reports " + ", ".join(parts) + ".") if parts else None
+
+
+def _resolve_target(db: Session, data: dict[str, Any]) -> None:
+    """The official 'complaint against' row for what was read, or nothing. A new row is never made."""
+    data["target_type_id"] = data["target_name"] = None
+    said = (data.get("complaint_against") or "").lower()
+    for code, words in _AGAINST.items():
+        if code in said or any(w in said for w in words):
+            row = db.scalar(select(ComplaintTargetType).where(ComplaintTargetType.code == code, ComplaintTargetType.is_active))
+            if row:
+                data["target_type_id"], data["target_name"] = row.id, row.name
+            return
+
+
+def run_pipeline(
+    db: Session, text: str, *, known_date: date | None = None, header_email: str | None = None, header_name: str | None = None
+) -> Reading:
     started = time.monotonic()
     base = reader.analyze_text(db, text, known_date=known_date)
     e = base.extracted
@@ -80,11 +155,22 @@ def run_pipeline(db: Session, text: str, *, known_date: date | None = None, head
         "category_name": base.category.value if base.category else None,
         "severity_suggestion": None,  # no sound basis to suggest one yet; the officer decides
         "complaint_against": None,
+        "reported_driver_name": None,
+        "reported_conductor_name": None,
+        "reported_owner_name": None,
+        "ticket_number": None,
+        "special_notes": None,
         "complainant_name": None,
         "contact_number": e.mobile,
         "email": e.email or header_email,
     }
     sources = {_ROW_FIELD.get(ev.field, ev.field): ev.quote for ev in base.evidence}
+    pattern_values, pattern_quotes = _read_patterns(base.text)
+    for field, value in pattern_values.items():
+        data[field] = value
+    sources.update(pattern_quotes)
+    if data["complainant_name"] is None and header_name:  # the sender's display name on an email
+        data["complainant_name"], sources["complainant_name"] = header_name, "Email sender"
     conflicts = list(base.conflicts)
     warnings: list[str] = []
     engine, model_version = reader.ENGINE, RULES_VERSION
@@ -95,7 +181,8 @@ def run_pipeline(db: Session, text: str, *, known_date: date | None = None, head
         engine, model_version = settings.ai_chat_model, f"{settings.ai_chat_model}+{RULES_VERSION}"
         # The model fills what the patterns could not find; an exact pattern match is never replaced by its guess.
         for field in ("incident_location", "vehicle_type", "origin", "destination", "complaint_against", "complainant_name"):
-            data[field] = getattr(found, field)
+            if data[field] is None:
+                data[field] = getattr(found, field)
         for field, value in (("bus_number", found.bus_number), ("incident_date", found.incident_date), ("incident_time", found.incident_time), ("contact_number", found.contact_number), ("email", found.email)):
             if data[field] is None and value:
                 data[field] = value
@@ -118,6 +205,8 @@ def run_pipeline(db: Session, text: str, *, known_date: date | None = None, head
         if settings.ai_extraction_enabled:  # it was meant to work, so the officer is told it did not
             warnings.append(f"The AI model could not be used ({exc}). The pattern reader was used instead.")
 
+    _resolve_target(db, data)
+    data["special_notes"] = _special_notes(data)
     required = ["bus_number", "incident_date", "incident_time", "category_id", "complainant_name"]
     missing = [f for f in required if data[f] is None]
     if not (data["contact_number"] or data["email"]):
@@ -251,7 +340,8 @@ def create_email(db: Session, user: Principal, raw: bytes, medium_id: int | None
     if parts["sender"] and (m := re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", parts["sender"])):
         header_email = m.group(0)
     text = normalize(parts["body"])
-    reading = run_pipeline(db, text, known_date=parts["received_date"], header_email=header_email)
+    header_name = parseaddr(parts["sender"] or "")[0].strip() or None
+    reading = run_pipeline(db, text, known_date=parts["received_date"], header_email=header_email, header_name=header_name)
     received = None
     if parts["received"]:
         try:

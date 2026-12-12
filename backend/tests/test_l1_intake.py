@@ -5,7 +5,7 @@ from app.core.config import settings
 from app.core.roles import UserRole
 from app.models import AuditLog, Complaint, ComplaintAiExtraction, ComplaintAiFeedback, ComplaintCategory, ComplaintIntake
 from app.services import llm_extractor
-from tests.conftest import make_user, sign_in
+from tests.conftest import make_user, sign_in, target_id
 
 URL = "/api/l1/intake"
 TEXT = "Conductor of bus ND-7782 was rude on 2026-12-10 at 7:30 pm. Call 0771234567."
@@ -196,3 +196,67 @@ def test_model_is_off_by_default_and_no_warning_is_made_up(client, officer):
     assert settings.ai_extraction_enabled is False
     body = post_text(client).json()
     assert body["engine"] == "rule-based" and body["warnings"] == []
+
+
+FULL = (
+    "My name is Nimal Perera. The conductor of bus ND-7782 was rude near Galle bus stand on 2026-12-10 at 7:30 pm. "
+    "I travelled from Colombo to Matara. Call 0771234567."
+)
+
+
+def test_the_whole_form_is_read_from_a_complete_complaint(client, db, officer):
+    d = post_text(client, FULL).json()["extracted_data"]
+    assert d["complainant_name"] == "Nimal Perera"
+    assert d["incident_location"] == "Galle bus stand"
+    assert (d["origin"], d["destination"]) == ("Colombo", "Matara")
+    assert d["complaint_against"] == "Conductor" and d["target_type_id"] == target_id(db, "conductor")
+    assert d["target_name"] == "Conductor"
+    assert d["severity_suggestion"] is None  # never suggested
+    body = post_text(client, FULL).json()
+    assert "complainant_name" not in body["missing_fields"]
+    assert body["field_sources"]["incident_location"] == "near Galle bus stand"
+
+
+def test_nothing_is_invented_when_the_complaint_does_not_say(client, db, officer):
+    d = post_text(client, "Bus ND-7782 was late on 2026-12-10.").json()["extracted_data"]
+    for field in ("complainant_name", "incident_location", "origin", "destination", "complaint_against", "target_type_id"):
+        assert d[field] is None
+    both = post_text(client, "The driver and the conductor of ND-7782 shouted at me.").json()["extracted_data"]
+    assert both["target_type_id"] is None  # two roles named: the officer decides
+
+
+def test_sinhala_target_word_is_resolved_and_an_email_sender_names_the_complainant(client, db, officer):
+    d = post_text(client, "NC-4238 බස් රථයේ කොන්දොස්තර නරක ලෙස කතා කළා.").json()["extracted_data"]
+    assert d["target_type_id"] == target_id(db, "conductor")
+    eml = EML.replace("Nimal <nimal@example.com>", "Nimal Perera <nimal@example.com>").replace("abc@", "name1@")
+    sent = client.post(f"{URL}/email", files={"file": ("a.eml", eml.encode(), "message/rfc822")})
+    assert sent.status_code == 201
+    body = sent.json()
+    assert body["extracted_data"]["complainant_name"] == "Nimal Perera"
+    assert body["field_sources"]["complainant_name"] == "Email sender"
+
+
+def test_the_subject_skips_an_introduction(client, db, officer):
+    d = post_text(client, "Hello. My name is Nimal Perera. The conductor of ND-7782 refused to give a ticket.").json()["extracted_data"]
+    assert d["subject"] == "The conductor of ND-7782 refused to give a ticket."
+    assert post_text(client, "My name is Nimal Perera.").json()["extracted_data"]["subject"] == "My name is Nimal Perera."  # nothing else to use
+
+
+SPEC_EXAMPLE = (
+    "On 15 January 2026, I travelled on bus ND-7782. The conductor named Nimal charged Rs. 250 without issuing a "
+    "ticket. The bus was travelling from Galle to Matara at around 8.30 AM."
+)
+
+
+def test_additional_details_are_read_and_the_special_notes_state_only_what_was_said(client, db, officer):
+    body = post_text(client, SPEC_EXAMPLE).json()
+    d = body["extracted_data"]
+    assert d["bus_number"] == "ND-7782" and d["incident_date"] == "2026-01-15"
+    assert d["reported_conductor_name"] == "Nimal" and d["reported_driver_name"] is None
+    assert d["target_type_id"] == target_id(db, "conductor")
+    assert (d["origin"], d["destination"], d["fare_amount"]) == ("Galle", "Matara", 250)
+    assert d["special_notes"].startswith("Passenger reports travelling from Galle to Matara")
+    assert "LKR 250" in d["special_notes"]
+    assert d["severity_suggestion"] is None
+    plain = post_text(client, "Bus ND-7782 was late on 2026-12-10.").json()["extracted_data"]
+    assert plain["special_notes"] is None and plain["reported_conductor_name"] is None  # nothing is made up

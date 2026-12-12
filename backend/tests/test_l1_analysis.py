@@ -119,3 +119,14 @@ def test_directory_lists_only_drivers_or_conductors_read_only(client, db, signed
     assert client.get(url, params={"person_type": "conductor", "search": "0772"}).json()["items"][0]["full_name"] == "Sunil Silva"
     assert client.get(url, params={"person_type": "owner"}).status_code == 422
     assert client.post(url, params={"person_type": "driver"}).status_code == 405  # nothing can be added or changed
+
+
+def test_written_month_dates_are_read_and_a_future_one_is_not(client, signed_in):
+    for text, expected in (
+        ("Bus ND-7782 on 15 January 2026 was late.", "2026-01-15"),
+        ("Bus ND-7782 on 3rd Feb 2026 was late.", "2026-02-03"),
+        ("Bus ND-7782 on March 9, 2026 was late.", "2026-03-09"),
+    ):
+        assert client.post(f"{URL}/text", json={"text": text}).json()["extracted"]["incident_date"] == expected
+    future = client.post(f"{URL}/text", json={"text": "Bus ND-7782 on 15 January 2099 was late."}).json()
+    assert future["extracted"]["incident_date"] is None
