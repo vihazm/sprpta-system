@@ -5,8 +5,8 @@
 
 It runs against a demo database, NOT the shared development database: the target (default sprpta_demo_performance,
 created if missing) is set before the app is imported, must be named sprpta_demo*, and the script refuses sprpta_db,
-sprpta_test and any production setting. The existing sprpta_demo database follows the Level 1 feature branch's migration
-chain (a different 0012/0013), so it cannot take this branch's migrations and is left alone. It first brings the schema to head
+sprpta_test and any production setting. On the combined branch (feature/kavindu-level1) one migration chain serves both, so sprpta_demo can be used:
+`--database sprpta_demo` after the Level 1 fixtures. It first brings the schema to head
 and creates the usual demo accounts and lists (app.scripts.seed), then adds, all marked synthetic:
 
   - 50 drivers and 50 conductors (fictional names; registration IDs DRV-0001.. and CON-0001..), some with no complaints;

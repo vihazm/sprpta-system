@@ -49,6 +49,7 @@ class LeaderboardRow(BaseModel):
     area: str | None
     received_complaints: int
     confirmed_violations: int
+    points_deducted: int  # what is currently deducted from the official score
     score: int
     band: str
     band_label: str

@@ -82,6 +82,7 @@ def _population(db: Session, policy: PerformanceScoringPolicy, role: str | None,
             role_text.label("role"),
             PerformanceProfile.area_id.label("area_id"),
             score.label("score"),
+            func.coalesce(PerformanceProfile.active_points, 0).label("points"),
             PerformanceProfile.calculated_at.label("updated"),
         )
         .select_from(Person)
@@ -112,7 +113,7 @@ def _population(db: Session, policy: PerformanceScoringPolicy, role: str | None,
 def _row(r, area_names: dict[int, str], policy: PerformanceScoringPolicy) -> out.LeaderboardRow:
     return out.LeaderboardRow(
         person_id=r.person_id, rank=r.rank, name=r.name, registration_id=r.registration_id, role=r.role,
-        area=area_names.get(r.area_id), received_complaints=r.received, confirmed_violations=r.confirmed, score=r.score,
+        area=area_names.get(r.area_id), received_complaints=r.received, confirmed_violations=r.confirmed, points_deducted=r.points, score=r.score,
         band=r.band, band_label=engine.BAND_LABEL[r.band], limited_history=r.received < policy.limited_history_below,
     )
 
@@ -123,11 +124,13 @@ def _areas(db: Session) -> dict[int, str]:
 
 def leaderboard(
     db: Session, *, role: str, search: str, area: int | None, band: str | None, page: int, page_size: int, sort: str,
-    start: date | None, end: date | None,
+    start: date | None, end: date | None, person_ids: list[int] | None = None,
 ) -> out.LeaderboardPage:
     policy = engine.active_policy(db)
     pop = _population(db, policy, role, start, end)
     conditions = []
+    if person_ids:  # the ranks are worked out over everyone first, so a short list still shows the true rank
+        conditions.append(pop.c.person_id.in_(person_ids[:MAX_PAGE]))
     term = search.strip()
     if term:
         like = f"%{term.replace(chr(92), chr(92) * 2).replace('%', chr(92) + '%').replace('_', chr(92) + '_')}%"

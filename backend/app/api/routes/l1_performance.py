@@ -50,12 +50,13 @@ def leaderboard(
     sort: Literal["rank", "name", "score_asc", "complaints", "violations"] = "rank",
     start_date: date | None = None,
     end_date: date | None = None,
+    person_ids: Annotated[str, Query(pattern=r"^(\d{1,9})?(,\d{1,9}){0,99}$")] = "",  # the people a directory page shows
     db: Session = Depends(get_db),
 ) -> LeaderboardPage:
     _check_dates(start_date, end_date)
     return read.leaderboard(
         db, role=role, search=search, area=area, band=performance_band, page=page, page_size=page_size, sort=sort,
-        start=start_date, end=end_date,
+        start=start_date, end=end_date, person_ids=[int(i) for i in person_ids.split(",") if i],
     )
 
 

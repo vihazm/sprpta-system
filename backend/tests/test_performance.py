@@ -571,3 +571,16 @@ def test_32_a_complaints_performance_impact_follows_its_real_state(client, db, s
     as_l1(client)
     assert impact(waiting)["state"] == "pending_approval"
     assert client.get(f"{API}/complaints/999999/impact").status_code == 404
+
+
+def test_33_a_row_shows_the_points_deducted_and_a_short_list_keeps_the_true_rank(client, db, s):
+    a, b, c_, d, k = standings(db, s, client)
+    as_l1(client)
+    whole = client.get(f"{API}/leaderboard", params={"role": "driver"}).json()["items"]
+    assert {x["name"]: x["points_deducted"] for x in whole} == {"Anura": 10, "Bimal": 10, "Chamara": 20, "Dilan": 0}
+    # what a directory page asks for: only these people, with their rank among everyone
+    narrow = client.get(f"{API}/leaderboard", params={"role": "driver", "person_ids": f"{a.id},{c_.id}"}).json()
+    assert narrow["total"] == 2 and {x["name"]: (x["rank"], x["score"]) for x in narrow["items"]} == {"Anura": (2, 90), "Chamara": (4, 80)}
+    # the filter takes numbers only, and it cannot reach a person of the other role
+    assert client.get(f"{API}/leaderboard", params={"role": "driver", "person_ids": "1;drop"}).status_code == 422
+    assert client.get(f"{API}/leaderboard", params={"role": "driver", "person_ids": str(k.id)}).json()["total"] == 0
