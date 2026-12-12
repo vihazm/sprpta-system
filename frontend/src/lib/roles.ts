@@ -7,7 +7,7 @@ import type { NavIcon } from "@/components/portal/nav-icons";
 export type Role = "l1" | "l2" | "l3" | "admin" | "implementing_staff" | "cp";
 
 export const ROLE_LABEL: Record<Role, string> = {
-  l1: "Level 1 Office Staff",
+  l1: "Level 1 Officer",
   l2: "Level 2 Area Officer",
   l3: "Level 3 Chairman",
   admin: "System Administrator",

@@ -308,7 +308,8 @@ export function ComplaintForm({
 
   // ---------------------------------------------------------------- records and saving
 
-  async function checkVehicle() {
+  // `withDuplicates` is false for the automatic look-up after a reading, which must not save a draft by itself.
+  async function checkVehicle(withDuplicates = true) {
     const number = values.vehicleNumber.trim();
     if (!number || vehicle) return; // already looked up; typing in the box clears it
     const result = await lookupVehicle(number);
@@ -321,9 +322,20 @@ export function ComplaintForm({
       const area = result.data.areaId;
       const routeOk = options?.routes.some((r) => r.id === values.routeId && (r.areaId === null || r.areaId === area));
       if (!routeOk) set("routeId", null);
-      void findDuplicates(true);
+      if (withDuplicates) void findDuplicates(true);
     }
   }
+
+  // A number that came from the analysis is never typed in the box, so it is looked up here, shortly after it
+  // appears, instead of waiting for the box to lose focus.
+  const numberToCheck = values.vehicleNumber.trim();
+  useEffect(() => {
+    if (numberToCheck.length < 5 || vehicle || vehicleMissing) return;
+    const timer = setTimeout(() => void checkVehicle(false), 600);
+    return () => clearTimeout(timer);
+    // checkVehicle reads the current values itself; only a change of the number or of the result should restart this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [numberToCheck, vehicle, vehicleMissing]);
 
   // The fields the officer changed from what the reading found are recorded against that reading, once per change.
   const sentCorrections = useRef("");
@@ -674,7 +686,7 @@ export function ComplaintForm({
                     setVehicle(null);
                     setVehicleMissing(false);
                   }}
-                  onBlur={checkVehicle}
+                  onBlur={() => void checkVehicle()}
                 />
                 {(vehicle || vehicleMissing) && (
                   <span className="absolute right-2 top-[0.55rem]">

@@ -11,14 +11,14 @@ date**. Level 1 no longer keeps daily bus operation records, and no complaint ne
 | Bus lookup | `/l1/bus-lookup` is a read-only vehicle lookup (`GET /api/l1/complaints/lookup/vehicle`): permit, registered owner, registered area. It describes the vehicle, not a day's trip. The old trip endpoints (`/api/l1/bus-lookup/trips`) still exist for old complaints and are not used by the form. |
 | Forwarding | Needs: medium, date, bus number, responsible area, category, who it is against, severity, subject, description, and a name unless anonymous. **Not** needed: a vehicle record, a route, a trip, a driver or conductor, a duty record. |
 | Unknown bus | A number that matches no vehicle is kept as reported (`vehicle_number_entered`), marked `not_found` (unverified), and the officer chooses the **responsible area** (`area_id`). When the number does match, the vehicle's registered area is always used and a chosen one is ignored. |
-| Additional details | Optional, in the complainant's words, never verified, never create or change a person or vehicle: driver, conductor, owner name, route number and name, start, destination, fare, ticket number, **special notes**. Stored as nullable columns on `complaints` (migration 0012). |
+| Additional details | Optional, in the complainant's words, never verified, never create or change a person or vehicle: driver, conductor, owner name, route number and name, start, destination, fare, ticket number, **special notes**. Stored as nullable columns on `complaints` (migration 0015). |
 | Type and category | A category is valid for a type only if linked in `complaint_category_targets`; the server rejects others (`invalid_category`). A type with no links accepts every category. The proposed taxonomy is **not** shipped in a migration; the development seeder adds it. |
 | Complaint details | Shows reported details and notes, a **Vehicle** tab (no empty trip section), and the complaint's own **History** from `GET /api/l1/complaints/{id}/history`. |
 | Duplicates | Match on the vehicle, or on the reported bus number when there is no record, within 30 days and by subject similarity. Rule-based, not semantic. |
 
 ## Database
 
-Migration `0012_reported_complaint_details` (additive, reversible):
+Migration `0015_reported_complaint_details` (additive, reversible):
 
 - adds nullable `reported_driver_name`, `reported_conductor_name`, `reported_owner_name`, `reported_route_number`,
   `reported_route_name`, `reported_origin`, `reported_destination`, `reported_fare` (>= 0), `ticket_number`, `special_notes`;
@@ -63,3 +63,26 @@ cleanup of it is automated here.
 - The semantic duplicate service, OCR and the ML classifier are still not built (see `INTAKE.md`).
 - Sinhala and Tamil sample sentences in the seeder are short templates, not reviewed by a native speaker.
 - The proposed taxonomy is a proposal, not an approved classification.
+
+## Performance Leaderboard integration (combined branch)
+
+The leaderboard built on `feature/performance-leaderboard` (see `PERFORMANCE.md`) is merged into this branch together with
+the Level 2/3 decision and rating code from `main`.
+
+- **Migrations (one chain, one head):** main keeps `0011_complaint_withdrawn_at`, `0012_portal_suggestions`,
+  `0013_performance_leaderboard`. The Level 1 migrations moved after them: `0014_complaint_intake_tables`,
+  `0015_reported_complaint_details`. A database that was migrated on the old numbering (a Level 1 `0012`) is reconciled by
+  taking a backup, `alembic stamp 0010`, `alembic upgrade 0013`, `alembic stamp 0015` (the Level 1 tables and columns are
+  already there). A throwaway database is simpler: `alembic upgrade head`.
+- **Sidebar:** Complaint management, Lookup & verification, **Performance management** (Performance Leaderboard), Recommendations.
+- **Leaderboard** at `/l1/leaderboard` (`?role=conductor` opens the Conductors tab); details at `/l1/leaderboard/{personId}`.
+  The table shows rank, name, registration ID, received complaints, confirmed violations, points deducted, score `n / 100` and level.
+- **Dashboard** has a compact Performance Leaderboard section with Driver and Conductor shortcuts.
+- **Directories** show each person's score, level and a View Performance link. They read it from the same leaderboard API
+  (`person_ids` filter), so no score is worked out in the browser.
+- **Complaint Details** shows a Performance Impact block only when the complaint has a real person or ledger event.
+- **Level 1 is read-only:** there is no endpoint that writes a score (write methods give 404 or 405).
+- **Demo data:** `seed_complaint_fixtures --confirm` then `seed_performance_demo --database sprpta_demo` (50 drivers, 50
+  conductors, 500 more complaints with decisions, reversals and appeals, scores from the real engine).
+- **pgvector:** the extension is only used by the AI team's RAG setup (`app/scripts/setup_ai1_local.sql`); no migration
+  needs it, and the tests that need it error where it is not installed.

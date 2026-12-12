@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Card, Chip, PillLink, muted } from "@/components/dashboard/ui";
 import { SelectedBusDetails } from "@/components/l1/entry/SelectedBusDetails";
+import { ComplaintPerformanceImpact } from "@/components/l1/performance/ComplaintPerformanceImpact";
 import type { FormOptions, SavedComplaint } from "@/components/l1/entry/types";
 import { STATUS_TONE, statusLabel } from "@/components/l1/status";
 import { api } from "@/lib/api-client";
@@ -151,6 +152,7 @@ export function ComplaintDetails({ complaint, options }: { complaint: SavedCompl
                 <p className="m-0 whitespace-pre-line break-words text-[0.88rem] text-ink">{v.specialNotes}</p>
               </div>
             )}
+            <ComplaintPerformanceImpact complaintId={complaint.id} />
           </div>
         )}
 
