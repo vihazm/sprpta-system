@@ -42,6 +42,7 @@ from app.schemas.l1_complaints import (
     DutySnapshotOut,
     RejectBody,
 )
+from app.schemas.l1_review import ForwardCheck
 from app.services import audit_service
 from app.services import complaint_lookup_service as lookup
 from app.services.complaint_list_service import accused_status
@@ -443,28 +444,67 @@ def _missing_details(complaint: Complaint) -> list[str]:
     return [label for label, value in needed.items() if not value]
 
 
+def _forward_problems(db: Session, complaint: Complaint) -> tuple[ComplaintError | None, dict]:
+    """The first reason this complaint cannot be forwarded (the one Forward refuses with), and the facts behind it.
+
+    Reads only. Forward and the preview call this, so the two can never disagree.
+    """
+    facts: dict = {"missing": _missing_details(complaint), "marked_duplicate": False, "pending": [], "officer": None}
+    facts["marked_duplicate"] = bool(
+        db.scalar(
+            select(DuplicateCheck.id).where(
+                DuplicateCheck.complaint_id == complaint.id, DuplicateCheck.link_type == DuplicateLinkType.DUPLICATE_OF
+            )
+        )
+    )
+    facts["pending"] = [
+        c.reference_number for c in lookup.duplicate_candidates(db, complaint) if c.link_type is None and c.must_decide
+    ]
+    facts["officer"] = db.scalar(
+        select(User).where(User.role == UserRole.L2, User.is_active, User.area_id == complaint.area_id)
+    )
+    if facts["missing"]:
+        return ComplaintError(422, "missing_details", f"Still needed before forwarding: {', '.join(facts['missing'])}."), facts
+    if facts["marked_duplicate"]:
+        return ComplaintError(409, "marked_duplicate", "This is marked as a duplicate. Reject it with a reason instead."), facts
+    if facts["pending"]:
+        return ComplaintError(
+            409, "duplicate_undecided", "Choose for every close possible duplicate whether it is a duplicate, related or not."
+        ), facts
+    if facts["officer"] is None:
+        return ComplaintError(409, "no_officer", "There is no active Level 2 officer for this area yet."), facts
+    return None, facts
+
+
+def forward_check(db: Session, complaint_id: int) -> ForwardCheck:
+    """Preview of Forward for the review dialog. Changes nothing."""
+    complaint = find_complaint(db, complaint_id)
+    editable = complaint.status in EDITABLE
+    problem, facts = _forward_problems(db, complaint)
+    blockers = [] if editable else ["This complaint can no longer be changed, so it cannot be forwarded."]
+    if problem is not None:
+        blockers.append(problem.message)
+    return ForwardCheck(
+        ready=editable and problem is None,
+        editable=editable,
+        missing=facts["missing"],
+        marked_duplicate=facts["marked_duplicate"],
+        pending_duplicates=facts["pending"],
+        bus_verification=complaint.bus_verification,
+        has_duty_record=_snapshot_of(db, complaint) is not None,
+        area=(db.get(Area, complaint.area_id).name if complaint.area_id else None),
+        level2_officer=facts["officer"].full_name if facts["officer"] else None,
+        blockers=blockers,
+    )
+
+
 def forward(db: Session, principal: Principal, complaint_id: int) -> ComplaintOut:
     """Send a complete complaint to the Level 2 officer of the vehicle's area (UC-L1-09)."""
     complaint = find_editable(db, complaint_id)
-    missing = _missing_details(complaint)
-    if missing:
-        raise ComplaintError(422, "missing_details", f"Still needed before forwarding: {', '.join(missing)}.")
-
-    marked_duplicate = db.scalar(
-        select(DuplicateCheck.id).where(
-            DuplicateCheck.complaint_id == complaint.id, DuplicateCheck.link_type == DuplicateLinkType.DUPLICATE_OF
-        )
-    )
-    if marked_duplicate:
-        raise ComplaintError(409, "marked_duplicate", "This is marked as a duplicate. Reject it with a reason instead.")
-    if any(c.link_type is None and c.must_decide for c in lookup.duplicate_candidates(db, complaint)):
-        raise ComplaintError(
-            409, "duplicate_undecided", "Choose for every close possible duplicate whether it is a duplicate, related or not."
-        )
-
-    officer = db.scalar(select(User).where(User.role == UserRole.L2, User.is_active, User.area_id == complaint.area_id))
-    if officer is None:
-        raise ComplaintError(409, "no_officer", "There is no active Level 2 officer for this area yet.")
+    problem, facts = _forward_problems(db, complaint)
+    if problem is not None:
+        raise problem
+    officer = facts["officer"]
 
     now = datetime.now(LOCAL)
     _issue_reference(complaint, now)

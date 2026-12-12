@@ -23,6 +23,8 @@ from app.models import (
     Vehicle,
 )
 from app.schemas.l1_complaints import (
+    DirectoryEntry,
+    DirectoryPage,
     DuplicateCandidate,
     CategoryOption,
     FormOptions,
@@ -138,6 +140,25 @@ def search_people(db: Session, *, search: str, person_type: PersonType | None) -
         query = query.where(Person.person_type == person_type)
     people = db.scalars(query.order_by(Person.full_name).limit(10))
     return [PersonLookup(id=p.id, full_name=p.full_name, person_type=p.person_type) for p in people]
+
+
+DIRECTORY_PAGE = 20
+
+
+def directory(db: Session, *, person_type: PersonType, search: str, page: int) -> DirectoryPage:
+    """The read-only driver or conductor directory: name and phone. There is no city in the master data yet."""
+    query = select(Person).where(Person.is_active, Person.person_type == person_type)
+    term = search.strip()
+    if term:
+        query = query.where(Person.full_name.icontains(term, autoescape=True) | Person.phone.icontains(term, autoescape=True))
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = db.scalars(query.order_by(Person.full_name, Person.id).limit(DIRECTORY_PAGE).offset((page - 1) * DIRECTORY_PAGE))
+    return DirectoryPage(
+        items=[DirectoryEntry(id=p.id, full_name=p.full_name, person_type=p.person_type, phone=p.phone) for p in rows],
+        total=total,
+        page=page,
+        page_size=DIRECTORY_PAGE,
+    )
 
 
 def duplicate_candidates(db: Session, complaint: Complaint) -> list[DuplicateCandidate]:

@@ -114,6 +114,20 @@ class PersonLookup(BaseModel):
     person_type: PersonType
 
 
+class DirectoryEntry(BaseModel):
+    id: int
+    full_name: str
+    person_type: PersonType
+    phone: str | None
+
+
+class DirectoryPage(BaseModel):
+    items: list[DirectoryEntry]
+    total: int
+    page: int
+    page_size: int
+
+
 class DuplicateCandidate(BaseModel):
     id: int
     reference_number: str

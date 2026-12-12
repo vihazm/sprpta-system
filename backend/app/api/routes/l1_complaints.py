@@ -15,6 +15,7 @@ from app.schemas.l1_complaints import (
     CategoryOption,
     ComplaintForm,
     ComplaintOut,
+    DirectoryPage,
     DuplicateCandidate,
     DuplicateChoice,
     FormOptions,
@@ -26,6 +27,8 @@ from app.schemas.l1_complaints import (
 from app.services import complaint_attachment_service as attachments
 from app.services import complaint_intake_service as intake
 from app.services import complaint_list_service as lists
+from app.schemas.l1_review import ForwardCheck, HistoryPage
+from app.services import complaint_history_service as history
 from app.services import complaint_lookup_service as lookup
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
@@ -80,6 +83,17 @@ def find_people(
     db: Session = Depends(get_db),
 ) -> list[PersonLookup]:
     return lookup.search_people(db, search=search, person_type=person_type)
+
+
+@router.get("/lookup/directory", response_model=DirectoryPage)
+def people_directory(
+    person_type: Literal[PersonType.DRIVER, PersonType.CONDUCTOR],
+    search: Annotated[str, NoNul, Query(max_length=100)] = "",
+    page: Annotated[int, Query(ge=1, le=10000)] = 1,
+    db: Session = Depends(get_db),
+) -> DirectoryPage:
+    """Read-only list of drivers or conductors. Being listed here does not prove anyone worked a trip."""
+    return lookup.directory(db, person_type=person_type, search=search, page=page)
 
 
 # ---------------------------------------------------------------- the complaint
@@ -162,6 +176,28 @@ def save_incomplete(
 ) -> ComplaintOut:
     try:
         return intake.save_incomplete(db, user, complaint_id)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/{complaint_id}/forward-check", response_model=ForwardCheck)
+def forward_check(complaint_id: ComplaintId, db: Session = Depends(get_db)) -> ForwardCheck:
+    """What forwarding needs right now. Read-only; Forward checks everything again itself."""
+    try:
+        return intake.forward_check(db, complaint_id)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/{complaint_id}/history", response_model=HistoryPage)
+def complaint_history(
+    complaint_id: ComplaintId,
+    page: Annotated[int, Query(ge=1, le=10000)] = 1,
+    user: Principal = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+) -> HistoryPage:
+    try:
+        return history.history(db, user, complaint_id, page)
     except ComplaintError as exc:
         raise _fail(exc) from None
 
