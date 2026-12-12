@@ -14,7 +14,7 @@ from app.core.enums import AppealStatus
 from app.core.timezone import LOCAL
 from app.models import CaseDecision, Complaint, Person, RatingAppeal, RatingSnapshot, Severity, User
 from app.schemas.l3_ratings import AppealBody, AppealPage, AppealRow, ResolveBody
-from app.services import audit_service, rating_service
+from app.services import audit_service, performance_service, rating_service
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
 
@@ -137,6 +137,7 @@ def resolve(db: Session, user: Principal, appeal_id: int, body: ResolveBody) -> 
             complaint.subject_person_id = target
             changed.append(target)
         db.flush()
+        performance_service.sync_complaint(db, user, complaint, trigger="appeal")  # reversal and new events, never deletion
 
     after = rating_service.record_snapshot(db, appeal.person_id, "appeal")
     for person_id in changed[1:]:

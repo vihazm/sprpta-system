@@ -74,6 +74,7 @@ from app.services import (
     l2_recommendation_service,
     l2_watchlist_service,
     messaging_service,
+    performance_service,
     rating_service,
     solution_pdf,
 )
@@ -647,6 +648,7 @@ def create_solution_document(
             details={"solution_document_id": document.id},
         )
         rating_service.record_snapshot(db, c.subject_person_id, "outcome_change")  # the outcome counts from now on
+        performance_service.sync_complaint(db, officer, c, trigger="decision")  # the leaderboard ledger, same transaction
         db.commit()
     except Exception:
         db.rollback()
