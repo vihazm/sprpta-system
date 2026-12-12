@@ -23,6 +23,11 @@ class RuleOut(BaseModel):
     points: int
 
 
+class AreaOut(BaseModel):
+    id: int
+    name: str
+
+
 class OverviewOut(BaseModel):
     registered_drivers: int
     registered_conductors: int
@@ -32,6 +37,7 @@ class OverviewOut(BaseModel):
     bands: dict[str, int]
     policy: PolicyOut
     needs_attention: list["LeaderboardRow"]
+    areas: list[AreaOut]
 
 
 class LeaderboardRow(BaseModel):

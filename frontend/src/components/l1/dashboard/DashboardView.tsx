@@ -5,6 +5,7 @@ import { formatToday, greeting } from "@/components/dashboard/dates";
 import { DashboardHero, HeroButton } from "@/components/dashboard/DashboardHero";
 import { Icon } from "@/components/dashboard/icons";
 import type { FormOptions } from "@/components/l1/entry/types";
+import { DashboardPerformanceOverview } from "@/components/l1/performance/DashboardPerformanceOverview";
 import { loadOverview, type Analytics } from "./api";
 import { useDashboard } from "./DashboardData";
 import { ComplaintSources } from "./ComplaintSources";
@@ -125,6 +126,8 @@ export function DashboardView({ name, initial }: { name: string; initial: Dashbo
           severity={overview?.severity}
           className="min-[1200px]:col-span-5"
         />
+
+        <DashboardPerformanceOverview className="min-[1200px]:col-span-12" />
 
         <RecentlyForwarded cases={overview?.forwarded} className="min-[1200px]:col-span-12" />
       </div>

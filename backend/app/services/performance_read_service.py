@@ -170,6 +170,7 @@ def overview(db: Session, start: date | None, end: date | None) -> out.OverviewO
         registered_drivers=drivers, registered_conductors=conductors, confirmed_violations=int(confirmed),
         personnel_requiring_review=review, pending_attribution=pending, bands=bands, policy=policy_out(db, policy),
         needs_attention=[_row(r, names, policy) for r in worst],
+        areas=[out.AreaOut(id=i, name=n) for i, n in sorted(names.items(), key=lambda x: x[1])],
     )
 
 
