@@ -605,3 +605,76 @@ def test_a_permit_number_finds_its_vehicle(client, db, lists):
     assert client.get(f"{URL}/lookup/permit", params={"number": "%"}).status_code == 404  # not a wildcard
     client.post("/api/auth/logout")
     assert client.get(f"{URL}/lookup/permit", params={"number": "GL-BP-0101"}).status_code == 401
+
+
+# ---------------------------------------------------------------- forward check, history, intake link
+
+
+def test_forward_check_previews_without_changing_anything(client, db, lists):
+    incomplete = new_draft(client, lists, subject=None)
+    check = client.get(f"{URL}/{incomplete['id']}/forward-check").json()
+    assert check["ready"] is False and "subject" in check["missing"] and check["blockers"]
+    complete = new_draft(client, lists)
+    check = client.get(f"{URL}/{complete['id']}/forward-check").json()
+    assert check["ready"] is True and check["level2_officer"] == "Ruwan Silva" and check["blockers"] == []
+    assert db.get(Complaint, complete["id"]).status == ComplaintStatus.DRAFT  # nothing moved
+    assert client.post(f"{URL}/{complete['id']}/forward").status_code == 200
+    after = client.get(f"{URL}/{complete['id']}/forward-check").json()
+    assert after["ready"] is False and after["editable"] is False
+    assert client.get(f"{URL}/999999/forward-check").status_code == 404
+
+
+def test_forward_check_needs_a_level_one_officer(client, db, lists):
+    draft = new_draft(client, lists)
+    client.post("/api/auth/logout")
+    assert client.get(f"{URL}/{draft['id']}/forward-check").status_code == 401
+    make_user(db, "admin@sprpta.test", UserRole.ADMIN)
+    sign_in(client, "admin@sprpta.test")
+    assert client.get(f"{URL}/{draft['id']}/forward-check").status_code == 403
+    assert client.get(f"{URL}/{draft['id']}/history").status_code == 403
+
+
+def test_history_lists_the_complaint_events_only(client, db, lists):
+    draft = new_draft(client, lists)
+    other = new_draft(client, lists, subject="Another")
+    client.post(f"{URL}/{draft['id']}/forward")
+    page = client.get(f"{URL}/{draft['id']}/history").json()
+    actions = [e["action"] for e in page["items"]]
+    assert "complaint.forward" in actions and page["total"] == len(actions)
+    assert all(e["actor"] for e in page["items"])
+    forward = next(e for e in page["items"] if e["action"] == "complaint.forward")
+    assert (forward["from_status"], forward["to_status"]) == ("draft", "forwarded")
+    other_page = client.get(f"{URL}/{other['id']}/history").json()
+    assert "complaint.forward" not in [e["action"] for e in other_page["items"]]
+    assert client.get(f"{URL}/999999/history").status_code == 404
+
+
+def test_an_intake_can_be_linked_once_and_found_again(client, db, lists):
+    draft = new_draft(client, lists)
+    intake = client.post("/api/l1/intake/text", json={"text": "Bus ND-7782 conductor was rude on 2026-12-10."}).json()
+    link = client.post(f"/api/l1/intake/{intake['intake_id']}/link", json={"complaint_id": draft["id"]})
+    assert link.status_code == 200 and link.json()["complaint_id"] == draft["id"]
+    assert client.post(f"/api/l1/intake/{intake['intake_id']}/link", json={"complaint_id": draft["id"]}).status_code == 200
+    found = client.get("/api/l1/intake", params={"complaint_id": draft["id"]}).json()
+    assert [i["intake_id"] for i in found] == [intake["intake_id"]]
+    other = new_draft(client, lists, subject="Other")
+    refused = client.post(f"/api/l1/intake/{intake['intake_id']}/link", json={"complaint_id": other["id"]})
+    assert refused.status_code == 409
+    assert client.post("/api/l1/intake/999999/link", json={"complaint_id": draft["id"]}).status_code == 404
+    client.post(f"{URL}/{draft['id']}/forward")
+    fresh = client.post("/api/l1/intake/text", json={"text": "Bus ND-7782 overcharged."}).json()
+    assert client.post(f"/api/l1/intake/{fresh['intake_id']}/link", json={"complaint_id": draft["id"]}).status_code == 409
+
+
+def test_status_reports_each_capability_honestly(client, db, lists, monkeypatch):
+    body = client.get("/api/l1/analysis/status").json()
+    caps = body["capabilities"]
+    assert caps["text"] == "available" and caps["email"] == "available"
+    assert caps["llm_extraction"] == "disabled"  # off by default
+    assert caps["semantic_duplicates"] == "not_configured"
+    assert set(caps["image_ocr"].split()) <= {"available", "not_configured"}
+    assert "http" not in str(body)  # no service address is ever returned
+    monkeypatch.setattr("app.services.llm_extractor.settings.ai_extraction_enabled", True)
+    monkeypatch.setattr("app.services.llm_extractor._probe", None)
+    monkeypatch.setattr("app.services.llm_extractor.settings.ai_base_url", "http://127.0.0.1:9")
+    assert client.get("/api/l1/analysis/status").json()["capabilities"]["llm_extraction"] == "unavailable"
