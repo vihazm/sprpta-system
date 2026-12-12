@@ -36,7 +36,10 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
       </header>
 
       <div className="flex flex-1 flex-col gap-[1rem] p-[1.2rem] min-[900px]:flex-row min-[900px]:gap-[1.4rem] min-[900px]:px-[1.6rem]">
-        <SideNav items={NAV_ITEMS[role]} />
+        {/* The menu reads the address to mark the current page, so it streams in on pages whose address is not known when built. */}
+        <Suspense fallback={<div aria-hidden="true" className="min-[900px]:w-[15.5rem] min-[900px]:flex-none" />}>
+          <SideNav items={NAV_ITEMS[role]} />
+        </Suspense>
         <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>

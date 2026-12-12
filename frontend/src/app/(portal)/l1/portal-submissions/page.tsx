@@ -4,7 +4,7 @@ import { listComplaints } from "@/components/l1/dashboard/api";
 import { PortalSubmissionsPage } from "@/components/l1/complaints/PortalSubmissionsPage";
 import { ComplaintsSkeleton } from "@/components/portal/PageSkeletons";
 import { Reveal } from "@/components/portal/Reveal";
-import { WelcomePanel } from "@/components/portal/WelcomePanel";
+import { L1Page } from "@/components/l1/L1Page";
 
 export const metadata: Metadata = { title: "Portal submissions | SPRPTA" };
 
@@ -16,12 +16,12 @@ async function Submissions() {
 
 export default function Page() {
   return (
-    <WelcomePanel screen="Portal submissions">
+    <L1Page title="Portal submissions">
       <Suspense fallback={<ComplaintsSkeleton />}>
         <Reveal>
           <Submissions />
         </Reveal>
       </Suspense>
-    </WelcomePanel>
+    </L1Page>
   );
 }

@@ -4,7 +4,7 @@ import { BusLookup } from "@/components/l1/lookup/BusLookup";
 import { listDailyRecords } from "@/components/l1/lookup/records-api";
 import { BusLookupSkeleton } from "@/components/portal/PageSkeletons";
 import { Reveal } from "@/components/portal/Reveal";
-import { WelcomePanel } from "@/components/portal/WelcomePanel";
+import { L1Page } from "@/components/l1/L1Page";
 
 export const metadata: Metadata = { title: "Bus & permit lookup | SPRPTA" };
 
@@ -16,12 +16,12 @@ async function Lookup() {
 
 export default function Page() {
   return (
-    <WelcomePanel screen="Bus & permit lookup">
+    <L1Page title="Bus & permit lookup">
       <Suspense fallback={<BusLookupSkeleton />}>
         <Reveal>
           <Lookup />
         </Reveal>
       </Suspense>
-    </WelcomePanel>
+    </L1Page>
   );
 }

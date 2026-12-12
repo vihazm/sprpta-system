@@ -56,19 +56,24 @@ export function safeNextPath(next: string | null | undefined, role: Role): strin
   return roleForPath(next.split("?")[0]) === role ? next : null;
 }
 
-export type NavItem = { label: string; href?: string };
+export type NavItem = { label: string; href?: string; group?: string };
 
 // An item gets an href once its screen exists; until then it shows as "Soon".
 export const NAV_ITEMS: Record<Role, NavItem[]> = {
   cp: [{ label: "My complaints", href: "/cp/complaints" }, { label: "New complaint" }],
   implementing_staff: [{ label: "Case search", href: "/is/cases" }],
   l1: [
-    { label: "Dashboard", href: "/l1/dashboard" },
-    { label: "My Complaints", href: "/l1/complaints" },
-    { label: "Portal submissions", href: "/l1/portal-submissions" },
-    { label: "New complaint", href: "/l1/new-complaint" },
-    { label: "New recommendation", href: "/l1/new-recommendation" },
-    { label: "Bus & permit lookup", href: "/l1/bus-lookup" },
+    { label: "Dashboard", href: "/l1/dashboard", group: "Complaint management" },
+    { label: "New Complaint", href: "/l1/new-complaint", group: "Complaint management" },
+    { label: "My Complaints", href: "/l1/complaints", group: "Complaint management" },
+    { label: "Draft Complaints", href: "/l1/drafts", group: "Complaint management" },
+    { label: "Incomplete Cases", href: "/l1/incomplete", group: "Complaint management" },
+    { label: "Portal Submissions", href: "/l1/portal-submissions", group: "Complaint management" },
+    { label: "Bus & Permit Lookup", href: "/l1/bus-lookup", group: "Verification tools" },
+    { label: "Driver Directory", href: "/l1/driver-directory", group: "Verification tools" },
+    { label: "Conductor Directory", href: "/l1/conductor-directory", group: "Verification tools" },
+    { label: "Duplicate Check", href: "/l1/duplicate-check", group: "Verification tools" },
+    { label: "New Recommendation", href: "/l1/new-recommendation", group: "Recommendations" },
   ],
   l2: [
     { label: "Dashboard", href: "/l2/dashboard" },

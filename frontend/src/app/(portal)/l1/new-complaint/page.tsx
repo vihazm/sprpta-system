@@ -4,7 +4,7 @@ import { loadOptions } from "@/components/l1/entry/api";
 import { NewComplaint } from "@/components/l1/entry/NewComplaint";
 import { NewComplaintSkeleton } from "@/components/portal/PageSkeletons";
 import { Reveal } from "@/components/portal/Reveal";
-import { WelcomePanel } from "@/components/portal/WelcomePanel";
+import { L1Page } from "@/components/l1/L1Page";
 
 export const metadata: Metadata = { title: "New complaint | SPRPTA" };
 
@@ -16,12 +16,12 @@ async function Form() {
 
 export default function Page() {
   return (
-    <WelcomePanel screen="New complaint">
+    <L1Page title="New complaint">
       <Suspense fallback={<NewComplaintSkeleton />}>
         <Reveal>
           <Form />
         </Reveal>
       </Suspense>
-    </WelcomePanel>
+    </L1Page>
   );
 }

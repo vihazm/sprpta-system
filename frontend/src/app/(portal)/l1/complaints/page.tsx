@@ -5,7 +5,7 @@ import { ComplaintsPage } from "@/components/l1/complaints/ComplaintsPage";
 import { readComplaintsQuery } from "@/components/l1/complaints/query";
 import { ComplaintsSkeleton } from "@/components/portal/PageSkeletons";
 import { Reveal } from "@/components/portal/Reveal";
-import { WelcomePanel } from "@/components/portal/WelcomePanel";
+import { L1Page } from "@/components/l1/L1Page";
 
 export const metadata: Metadata = { title: "My Complaints | SPRPTA" };
 
@@ -32,12 +32,12 @@ async function Complaints({ searchParams }: { searchParams: SearchParams }) {
 
 export default function Page({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <WelcomePanel screen="My Complaints">
+    <L1Page title="My Complaints">
       <Suspense fallback={<ComplaintsSkeleton />}>
         <Reveal>
           <Complaints searchParams={searchParams} />
         </Reveal>
       </Suspense>
-    </WelcomePanel>
+    </L1Page>
   );
 }

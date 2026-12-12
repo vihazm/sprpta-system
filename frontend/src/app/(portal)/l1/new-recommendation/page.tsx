@@ -4,7 +4,7 @@ import { RecommendationForm } from "@/components/l1/dashboard/RecommendationForm
 import { loadOptions } from "@/components/l1/entry/api";
 import { RecommendationSkeleton } from "@/components/portal/PageSkeletons";
 import { Reveal } from "@/components/portal/Reveal";
-import { WelcomePanel } from "@/components/portal/WelcomePanel";
+import { L1Page } from "@/components/l1/L1Page";
 
 export const metadata: Metadata = { title: "New recommendation | SPRPTA" };
 
@@ -16,12 +16,12 @@ async function Form() {
 
 export default function Page() {
   return (
-    <WelcomePanel screen="New recommendation">
+    <L1Page title="New recommendation">
       <Suspense fallback={<RecommendationSkeleton />}>
         <Reveal>
           <Form />
         </Reveal>
       </Suspense>
-    </WelcomePanel>
+    </L1Page>
   );
 }
