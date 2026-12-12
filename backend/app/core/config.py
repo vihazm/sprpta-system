@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     # --- evidence files; a relative folder is inside backend/ ---
     upload_dir: str = "uploads"
 
+    # --- local AI model service (Ollama). Names match the AI team's branches so the two merge cleanly. ---
+    ai_extraction_enabled: bool = False  # off until Ollama and the model are installed; the rule-based reader is used
+    ai_base_url: str = "http://127.0.0.1:11434"
+    ai_chat_model: str = "qwen3:4b"
+    ai_keep_alive: str = "30m"
+    ai_timeout_seconds: float = 60
+
     # --- lockout and rate limiting ---
     max_failed_logins: int = 5
     lockout_minutes: int = 15
