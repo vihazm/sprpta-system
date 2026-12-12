@@ -13,6 +13,7 @@ from app.models.complaint import (
     ImplementationRecord,
     SolutionDocument,
 )
+from app.models.complaint_intake import ComplaintAiExtraction, ComplaintAiFeedback, ComplaintIntake
 from app.models.duty_record import ComplaintDutySnapshot, DailyTrip, OwnerAssignment, TripDuty
 from app.models.health_check import HealthCheck
 from app.models.health_event import HealthEvent
@@ -37,6 +38,9 @@ from app.models.usage_log import UsageLog
 from app.models.user import User
 
 __all__ = [
+    "ComplaintAiExtraction",
+    "ComplaintAiFeedback",
+    "ComplaintIntake",
     "Area",
     "AuditLog",
     "AuthSession",
