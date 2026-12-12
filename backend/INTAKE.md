@@ -55,4 +55,4 @@ in this branch; reconcile the two when those merge.
 - The model's answer must match a strict schema (`extra=forbid`); anything else falls back to the pattern reader with a warning.
 - The complaint text is sent inside `<complaint>` tags and the prompt says it is data; the model has no database access and no tools.
 - Another officer's intake returns 404.
-- Database change: migration `0011` adds `complaint_intakes`, `complaint_ai_extractions`, `complaint_ai_feedback` (additive only).
+- Database change: migration `0014` adds `complaint_intakes`, `complaint_ai_extractions`, `complaint_ai_feedback` (additive only).

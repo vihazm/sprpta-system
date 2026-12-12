@@ -76,7 +76,7 @@ EXPECTED_COLUMNS = {
         "withdrawn_at",  # added by migration 0011: a portal complaint its complainant deleted
         "reported_driver_name", "reported_conductor_name", "reported_owner_name", "reported_route_number",
         "reported_route_name", "reported_origin", "reported_destination", "reported_fare", "ticket_number",
-        "special_notes",  # added by migration 0012: what the complainant reported, never verified
+        "special_notes",  # added by migration 0015: what the complainant reported, never verified
     ],
     "complaint_attachments": [
         "id", "complaint_id", "file_name", "storage_path", "mime_type", "size_bytes", "description",
