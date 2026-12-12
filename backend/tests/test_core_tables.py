@@ -73,6 +73,7 @@ EXPECTED_COLUMNS = {
         "client_request_id",  # added by migration 0006, so that a retried save cannot create a second complaint
         "target_type_id",  # added by migration 0007: who the complaint is against
         "complainant_type", "bus_verification", "synthetic_batch_id",  # added by migration 0009
+        "withdrawn_at",  # added by migration 0011: a portal complaint its complainant deleted
         "reported_driver_name", "reported_conductor_name", "reported_owner_name", "reported_route_number",
         "reported_route_name", "reported_origin", "reported_destination", "reported_fare", "ticket_number",
         "special_notes",  # added by migration 0012: what the complainant reported, never verified
@@ -99,6 +100,8 @@ EXPECTED_COLUMNS = {
         "id", "recommendation_type", "status", "title", "details", "medium_id", "received_date",
         "subject_person_id", "entered_by_user_id", "status_changed_by_user_id", "status_changed_at",
         "verified_at", *TS,
+        # added by migration 0012: a suggestion sent from the portal, waiting for the Level 1 check
+        "complainant_account_id", "person_note", "checked_at", "rejected_at", "rejection_reason", "withdrawn_at",
     ],
     "message_templates": ["id", "message_type", "channel", "subject", "body", "is_active", "updated_by_user_id", *TS],
     "outbound_messages": [

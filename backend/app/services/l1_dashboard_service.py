@@ -18,6 +18,7 @@ from app.core.timezone import LOCAL
 from app.models import AuditLog, Complaint, ComplaintTargetType
 from app.schemas.l1_dashboard import ByTarget, DashboardOut, DaySummary, PortalCase, Queues, WaitingCase
 from app.services.auth_service import Principal
+from app.services import portal_suggestion_service
 from app.services.complaint_list_service import EDITABLE, undecided_duplicate
 
 WAITING_LIMIT = 6
@@ -78,7 +79,7 @@ def dashboard(db: Session, officer: Principal) -> DashboardOut:
     ).all()
     portal = db.scalars(
         select(Complaint)
-        .where(Complaint.status == ComplaintStatus.SUBMITTED)
+        .where(Complaint.status == ComplaintStatus.SUBMITTED, Complaint.withdrawn_at.is_(None))
         .order_by(Complaint.created_at, Complaint.id)
         .limit(PORTAL_LIMIT)
     ).all()
@@ -92,10 +93,11 @@ def dashboard(db: Session, officer: Principal) -> DashboardOut:
         week_entered=_count(db, mine, Complaint.created_at >= monday),
         month_entered=_count(db, mine, Complaint.created_at >= first),
         queues=Queues(
-            portal=_count(db, Complaint.status == ComplaintStatus.SUBMITTED),
+            portal=_count(db, Complaint.status == ComplaintStatus.SUBMITTED, Complaint.withdrawn_at.is_(None)),
             drafts=_count(db, Complaint.status == ComplaintStatus.DRAFT),
             incomplete=_count(db, Complaint.status == ComplaintStatus.INCOMPLETE),
             duplicates=_count(db, Complaint.status.in_(EDITABLE), undecided_duplicate()),
+            portal_suggestions=portal_suggestion_service.count_waiting(db),
         ),
         by_target=_by_target(db, officer),
         waiting=[

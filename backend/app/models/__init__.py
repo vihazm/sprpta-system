@@ -30,6 +30,12 @@ from app.models.master_data import (
 )
 from app.models.messaging import MessageTemplate, OutboundMessage
 from app.models.otp_code import OtpCode
+from app.models.performance import (
+    PerformanceEvent,
+    PerformanceProfile,
+    PerformanceScoringPolicy,
+    PerformanceScoringRule,
+)
 from app.models.rating import RatingAppeal, RatingSnapshot
 from app.models.recommendation import Recommendation
 from app.models.synthetic import BusNonOperation, RouteAuthorization, SyntheticBatch, SyntheticComplaintEvent
@@ -65,6 +71,10 @@ __all__ = [
     "OutboundMessage",
     "OwnerAssignment",
     "Permit",
+    "PerformanceEvent",
+    "PerformanceProfile",
+    "PerformanceScoringPolicy",
+    "PerformanceScoringRule",
     "Person",
     "RatingAppeal",
     "RatingSnapshot",

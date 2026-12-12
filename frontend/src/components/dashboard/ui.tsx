@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export type Tone = "ok" | "warn" | "crit" | "info";
 
-type ChipTone = Tone | "brand";
+export type ChipTone = Tone | "brand";
 
 const CHIP_STYLES: Record<ChipTone, string> = {
   ok: "bg-emerald-50 text-emerald-800",
@@ -25,10 +25,10 @@ export const eyebrow = "text-[0.69rem] font-bold uppercase tracking-[0.09em] tex
 export const muted = "text-[0.78rem] leading-[1.45] text-muted";
 export const bigNumber = "font-display leading-none tracking-[-0.035em] tabular-nums";
 
-export function Chip({ tone = "info", children }: { tone?: ChipTone; children: ReactNode }) {
+export function Chip({ tone = "info", large = false, children }: { tone?: ChipTone; large?: boolean; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center gap-[0.35rem] whitespace-nowrap rounded-full px-[0.7rem] py-[0.25rem] text-[0.72rem] font-bold ${CHIP_STYLES[tone]}`}
+      className={`inline-flex items-center gap-[0.35rem] whitespace-nowrap rounded-full px-[0.7rem] py-[0.25rem] font-bold ${large ? "text-[0.8rem]" : "text-[0.72rem]"} ${CHIP_STYLES[tone]}`}
     >
       {children}
     </span>
@@ -69,13 +69,16 @@ export function CardHeading({
   );
 }
 
-// A text link such as "See all". The screens it opens are still to be built.
-export function LinkButton({ children }: { children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      className="focus-ring cursor-pointer whitespace-nowrap text-[0.78rem] font-extrabold text-crimson-hover hover:underline"
-    >
+// A text link such as "See all". With an href it opens that screen; without one, its screen is still to be built.
+export function LinkButton({ children, href }: { children: ReactNode; href?: string }) {
+  const className =
+    "focus-ring cursor-pointer whitespace-nowrap text-[0.78rem] font-extrabold text-crimson-hover hover:underline";
+  return href ? (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  ) : (
+    <button type="button" className={className}>
       {children}
     </button>
   );

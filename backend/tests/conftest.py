@@ -24,13 +24,16 @@ _test_url = _base.set(database="sprpta_test")
 os.environ["DATABASE_URL"] = _test_url.render_as_string(hide_password=False)
 os.environ.setdefault("JWT_SECRET", "test-secret-" + "x" * 40)
 os.environ["APP_ENV"] = "development"
+# Never send real email from the tests, even when backend/.env has SMTP set up: codes and messages are printed, and
+# the tests that need a mail server use a fake one (the `mailbox` fixture).
+os.environ["SMTP_HOST"] = ""
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
-from app.core.rate_limit import login_failures  # noqa: E402
+from app.core.rate_limit import case_searches, login_failures, signup_requests  # noqa: E402
 from app.core.roles import UserRole  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
@@ -65,6 +68,8 @@ def _database():
 @pytest.fixture(autouse=True)
 def _clean():
     login_failures.reset()
+    signup_requests.reset()
+    case_searches.reset()
     with SessionLocal() as db:
         db.execute(
             text(
@@ -82,6 +87,22 @@ def _clean():
 def db():
     with SessionLocal() as session:
         yield session
+
+
+@pytest.fixture
+def ai_tables(db):
+    """The local AI tables come from a setup script, not the migrations: build them for one test, drop them after."""
+    setup = Path(__file__).resolve().parents[1] / "app/scripts/setup_ai1_local.sql"
+    with db.get_bind().connect() as connection:
+        connection.execution_options(isolation_level="AUTOCOMMIT")
+        connection.exec_driver_sql(setup.read_text(encoding="utf-8-sig"))
+    yield
+    db.rollback()
+    with db.get_bind().connect() as connection:
+        connection.execution_options(isolation_level="AUTOCOMMIT")
+        connection.exec_driver_sql(
+            "DROP TABLE IF EXISTS ai_suggestion_clauses, ai_suggestions, rag_local_clauses, rag_local_versions"
+        )
 
 
 @pytest.fixture

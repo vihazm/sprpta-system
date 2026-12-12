@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Card, Chip, PillLink, muted } from "@/components/dashboard/ui";
 import { STATUS_TONE, ageText } from "@/components/l1/status";
+import { DashboardPerformanceOverview } from "@/components/l1/performance/DashboardPerformanceOverview";
 import type { ComplaintRow, Analytics } from "./api";
 import { ComplaintAnalytics } from "./ComplaintAnalytics";
 import { useDashboard } from "./DashboardData";
@@ -56,6 +57,8 @@ export function DashboardView({ name, initial }: { name: string; initial: Dashbo
         <SummaryCard title="Pending Portal Submissions" value={data?.queues.portal} href="/l1/portal-submissions" note="Waiting for your check" />
         <SummaryCard title="Forwarded Complaints" value={initial.overview?.forwardedTotal} href="/l1/complaints?status=forwarded" note="Forwarded this month" />
       </div>
+
+      <DashboardPerformanceOverview />
 
       <Card>
         <div className="flex items-center justify-between gap-2">

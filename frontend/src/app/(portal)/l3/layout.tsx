@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { PortalShell } from "@/components/portal/PortalShell";
+import { GlideShell } from "@/components/portal/GlideShell";
 
 // Level 3 chairman area. Everything under /l3 requires the "l3" role.
 export default function L3Layout({ children }: { children: ReactNode }) {
-  return <PortalShell role="l3">{children}</PortalShell>;
+  return <GlideShell role="l3">{children}</GlideShell>;
 }

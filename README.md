@@ -57,6 +57,103 @@ npm run dev
 
 Open http://localhost:3000 and sign in.
 
+## Backups
+
+`python -m app.scripts.backup` dumps the database and zips the evidence folder into `backend/backups/`, keeps the newest 14 runs and records the result, which System health and the admin dashboard show. There is no background worker, so schedule it once a day with the operating system. If `pg_dump` is not on `PATH`, set `PG_DUMP_PATH` in `backend/.env`.
+
+Windows (Task Scheduler, every day at 02:00):
+
+```bash
+schtasks /Create /TN "SPRPTA backup" /SC DAILY /ST 02:00 /TR "cmd /c cd /d C:\path\to\backend && .venv\Scripts\python.exe -m app.scripts.backup"
+```
+
+Linux (cron, `crontab -e`):
+
+```bash
+0 2 * * * cd /path/to/backend && .venv/bin/python -m app.scripts.backup
+```
+
+To restore, create an empty database and load a dump into it, then unzip the matching `-files.zip` into the upload folder:
+
+```bash
+createdb sprpta_db
+pg_restore --no-owner -d sprpta_db backups/sprpta-20261122-020000.dump
+```
+
+## Local policy documents (development prototype)
+
+The Admin **Policy documents** page uploads a policy PDF, lets you correct its clauses, indexes them with a local AI
+model and searches them for a complaint. It runs only while `APP_ENV=development`; production never shows it. Until the
+three steps below are done on a computer, the page says what is missing instead of working.
+
+1. **pgvector** (vector search inside PostgreSQL). On Windows there is no installer; build it with the Visual Studio C++
+   build tools from an *x64 Native Tools Command Prompt* opened as administrator:
+
+   ```
+   set "PGROOT=C:\Program Files\PostgreSQL\18"
+   git clone --branch v0.8.7 https://github.com/pgvector/pgvector.git
+   cd pgvector
+   nmake /F Makefile.win
+   nmake /F Makefile.win install
+   ```
+
+   On Linux or macOS install the `pgvector` package for your PostgreSQL version.
+2. **Ollama and the search model.** Install Ollama from https://ollama.com. To keep the model off a nearly full C:
+   drive, set the user environment variable `OLLAMA_MODELS` (for example `D:\OllamaModels`) before the first download.
+   Then fetch the model (about 1.2 GB; it needs about 1.5 GB of free memory while it works):
+
+   ```
+   ollama pull bge-m3
+   ```
+
+   Ollama must be running whenever the page indexes or searches; otherwise it says the AI service is unavailable.
+3. **The policy tables.** They are not part of the migrations. Apply the script once to your database
+   (with `psql`, or any SQL tool):
+
+   ```
+   psql -v ON_ERROR_STOP=1 -d sprpta_db -f backend/app/scripts/setup_ai1_local.sql
+   ```
+
+Scanned PDFs (pages with no text) also need Tesseract's Sinhala and English language files: set `TESSDATA_PREFIX`
+in `backend/.env` to the folder that holds `sin.traineddata` and `eng.traineddata`.
+
+Using it: open **Policy documents**, give a document key (the same key for every version of one policy) and a version
+label, and upload the PDF. Check and correct the suggested clauses, then **Index**. Tick the approval box and
+**Activate**; this retires the version that was active before. **Test a complaint** shows which active clauses a
+complaint matches and on which pages. The fictional fixture `backend/tests/fixtures/sample_regulations_sinhala.pdf`
+is a safe sample. Every upload, review, index, activation and retirement is written to the audit trail.
+
+The PDF library, PyMuPDF, is licensed under the AGPL.
+
+## AI policy suggestions (development only)
+
+Use `APP_ENV=development` and a disposable local PostgreSQL database with pgvector installed. After the usual
+backend setup, apply `backend/app/scripts/setup_ai1_local.sql` with `psql -v ON_ERROR_STOP=1 -f` (it also adds the
+`ai_suggestions` tables, so run it after `alembic upgrade head`). Start Ollama with `bge-m3` and `qwen3:4b`.
+The model, host and response limit come from the `AI_*` settings in `backend/app/core/config.py`.
+The first suggestion after Ollama has been idle can hit the 30 second limit while the models load; run
+`ollama run qwen3:4b` once to warm it up (the models then stay loaded for `AI_KEEP_ALIVE`, 30 minutes).
+`qwen3:4b` is fast but writes poor Sinhala. For readable Sinhala suggestions use `gemma3:12b` (an 8 GB download;
+about 10 to 15 seconds per suggestion on a 6 GB GPU): run `ollama pull gemma3:12b`, then set `AI_CHAT_MODEL=gemma3:12b`
+and `AI_TIMEOUT_SECONDS=60` in `backend/.env`. In a local comparison it also cited the right clause more often than the
+other models tried (`qwen3:4b`, `gemma3:4b`, `llama3.1:8b`, `singemma`). The suggestion is written in Sinhala when the
+complaint contains Sinhala script, otherwise in English.
+For scanned PDFs, set `TESSDATA_PREFIX` to the folder holding the Sinhala and English OCR language files.
+
+1. As Admin, open **Policy documents** and upload a PDF with a document key and version label. Check the clauses
+   found, press **Index**, confirm approval and press **Activate**. Activating a newer version retires the earlier
+   active version of the same document key. The same steps are available in Swagger under **admin-ai1-local**.
+2. A Level 2 officer opens an assigned case and selects **Request suggestion**. A Level 3 officer can do the same
+   for an escalated case under **AI suggestion**.
+3. Only active versions are searched. Personal identifiers (phone, NIC, e-mail, vehicle numbers) are removed from
+   the complaint text before it reaches a model. Every request is stored in `ai_suggestions`.
+
+To check how well the similarity threshold separates relevant from unrelated complaints, run
+`python -m app.scripts.evaluate_rag` from `backend` (needs Ollama only) and add your own fictional clauses to it.
+
+Run the focused checks from `backend` with `python -m pytest -q tests/test_policy_rag_units.py` (no database needed),
+and `tests/test_l2_cases.py` plus `tests/test_ai1_local_policy_versions.py` against a disposable test database.
+
 ## Development accounts
 
 `python -m app.scripts.seed` creates these only while `APP_ENV=development`. They exist so every role's landing page can be tried; they are never created in production.

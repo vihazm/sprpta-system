@@ -1,133 +1,60 @@
-import { ApprovalList } from "@/components/dashboard/ApprovalList";
-import { BarCard } from "@/components/dashboard/BarCard";
-import { formatToday } from "@/components/dashboard/dates";
-import { DashboardHero, HeroButton, ReferenceSearch } from "@/components/dashboard/DashboardHero";
-import { muted } from "@/components/dashboard/ui";
+import { formatToday, greeting } from "@/components/dashboard/dates";
+import { DashboardHero, HeroButton } from "@/components/dashboard/DashboardHero";
+import { Note } from "@/components/dashboard/Note";
 import { getSession } from "@/lib/session";
-import { AiAnalyst } from "./AiAnalyst";
-import { AuditTrail } from "./AuditTrail";
-import { CaseStatusDonut } from "./CaseStatusDonut";
+import { loadDashboard } from "../api";
 import { EscalatedToMe } from "./EscalatedToMe";
-import { MonthlyVolume } from "./MonthlyVolume";
-import { OverdueTargets } from "./OverdueTargets";
-import { RatingAppeals } from "./RatingAppeals";
-import { RatingBands } from "./RatingBands";
-import { RecommendationManager } from "./RecommendationManager";
-import { ReportGenerator } from "./ReportGenerator";
-import { TeamRatings } from "./TeamRatings";
-import { TransportModes } from "./TransportModes";
-import { l3DashboardSample } from "./sample-data";
+import { OverdueCases } from "./OverdueCases";
+import { RecentActivity } from "./RecentActivity";
+import { RecommendationsCard } from "./RecommendationsCard";
+import { StatusOverview } from "./StatusOverview";
 
-const share = (count: number, counts: { count: number }[]) =>
-  (count / Math.max(...counts.map((c) => c.count))) * 100;
-
-// The Level 3 chairman landing page (UC-L3-01): escalated cases, system-wide figures, ratings,
-// recommendations, reports and the audit trail. It shows sample data until the complaints
-// module exists.
+// The Level 3 chairman landing page (UC-L3-01): the escalated cases waiting for a decision, system-wide figures,
+// overdue alerts, recommendations and recent activity. Everything is read from the backend while the page is built.
 export async function L3Dashboard() {
-  const user = await getSession();
+  const [user, board] = await Promise.all([getSession(), loadDashboard()]);
   if (!user) return null; // the shell has already redirected unauthenticated visitors
+  if (!board.ok) return <Note tone="alert">{board.message}</Note>;
 
-  const data = l3DashboardSample;
-  const { month } = data;
-  const topArea = data.areas.reduce((a, b) => (b.count > a.count ? b : a));
-  const topSource = data.sources[0];
-  const sourcesTotal = data.sources.reduce((sum, s) => sum + s.count, 0);
+  const data = board.data;
+  const { month, counts } = data;
+  const waiting = counts.escalated ?? 0;
+  const now = new Date();
 
   return (
     <div className="flex flex-col gap-4">
       <DashboardHero
-        date={`${formatToday(new Date())} · All areas`}
-        title={`System overview. ${data.escalatedTotal} cases are waiting for your decision.`}
-        intro={`${month.overdue} cases are past their time target and ${data.appeals.length} rating appeals are open.`}
+        date={`${formatToday(now)} · All areas`}
+        title={`${greeting(user.name, now)} ${
+          waiting === 0 ? "No case is" : `${waiting} ${waiting === 1 ? "case is" : "cases are"}`
+        } waiting for your decision.`}
+        intro={`${counts.overdue} ${counts.overdue === 1 ? "case is" : "cases are"} past a time target, ${
+          data.overdueAtLevel2
+        } of them at Level 2.`}
         actions={
           <>
-            <HeroButton filled>Decide escalated cases</HeroButton>
-            <HeroButton>Generate a report</HeroButton>
-            <ReferenceSearch />
+            <HeroButton filled href="/l3/escalated?view=waiting">
+              Decide escalated cases
+            </HeroButton>
+            <HeroButton href="/l3/statistics">View statistics</HeroButton>
           </>
         }
         summaryTitle="This month, all areas"
         tiles={[
           { value: month.received, label: "Received" },
-          { value: `${Math.round((month.closed / month.received) * 100)}%`, label: "Closed" },
-          { value: month.overdue, label: "Overdue" },
+          { value: month.closed, label: "Closed" },
+          { value: month.overdue, label: "Overdue now" },
         ]}
-        summaryNote={`${month.closed} closed · ${month.open} open · ${month.rejected} rejected · ${month.overdue} overdue`}
+        summaryNote={`${counts.all} registered cases in total · ${counts.rejected ?? 0} rejected`}
       />
 
       <div className="grid grid-cols-1 gap-4 min-[1200px]:grid-cols-12">
-        <EscalatedToMe
-          cases={data.escalated}
-          total={data.escalatedTotal}
-          className="min-[1200px]:col-span-8"
-        />
-        <AiAnalyst ai={data.ai} className="min-[1200px]:col-span-4" />
-
-        <MonthlyVolume months={data.volume} className="min-[1200px]:col-span-4" />
-        <CaseStatusDonut
-          statuses={data.statuses}
-          overdue={month.overdue}
-          overdueAtLevel2={data.overdueAtLevel2}
-          className="min-[1200px]:col-span-4"
-        />
-        <TransportModes modes={data.transport} className="min-[1200px]:col-span-4" />
-
-        <BarCard
-          title="Complaints by area"
-          subtitle="Received this month"
-          labelWidth="6rem"
-          items={data.areas.map((a) => ({ label: a.label, value: a.count, share: share(a.count, data.areas) }))}
-          note={`${topArea.label} receives ${Math.round((topArea.count / month.received) * 100)}% of all complaints.`}
-          className="min-[1200px]:col-span-4"
-        />
-        <BarCard
-          title="How complaints arrive"
-          subtitle="By medium"
-          labelWidth="5.2rem"
-          items={data.sources.map((s) => ({ label: s.label, value: s.count, share: share(s.count, data.sources) }))}
-          note={`${Math.round((topSource.count / sourcesTotal) * 100)}% arrive by ${topSource.label}, the busiest medium, followed by ${data.sources[1].label.toLowerCase()}s.`}
-          className="min-[1200px]:col-span-4"
-        />
-        <BarCard
-          title="Why cases were rejected"
-          subtitle={`${month.rejected} rejected this month`}
-          labelWidth="8rem"
-          items={data.rejections.map((r) => ({
-            label: r.label,
-            value: r.count,
-            share: share(r.count, data.rejections),
-            color: "#d9a30b",
-          }))}
-          note="A reason is required whenever a complaint is rejected. Duplicates name the earlier case. Rejected is final."
-          className="min-[1200px]:col-span-4"
-        />
-
-        <OverdueTargets data={data} className="min-[1200px]:col-span-6" />
-        <ApprovalList
-          title="Awaiting my approval"
-          subtitle="Cases you decided, marked done by implementing staff"
-          badge={`${data.approvals.length} ready`}
-          approvals={data.approvals}
-          footnote="Only Approve closes a case, and a closed case is never reopened. Level 3 approves the cases it decided itself."
-          className="min-[1200px]:col-span-6"
-        />
-
-        <TeamRatings ratings={data.ratings} className="min-[1200px]:col-span-8" />
-        <RatingBands bands={data.bands} className="min-[1200px]:col-span-4" />
-
-        <RatingAppeals appeals={data.appeals} className="min-[1200px]:col-span-5" />
-        <RecommendationManager
-          statuses={data.recommendationStatuses}
-          items={data.recommendations}
-          className="min-[1200px]:col-span-7"
-        />
-
-        <ReportGenerator className="min-[1200px]:col-span-5" />
-        <AuditTrail entries={data.audit} className="min-[1200px]:col-span-7" />
+        <EscalatedToMe cases={data.escalated} total={waiting} className="min-[1200px]:col-span-8" />
+        <StatusOverview counts={counts} overdueAtLevel2={data.overdueAtLevel2} className="min-[1200px]:col-span-4" />
+        <OverdueCases cases={data.overdue} total={counts.overdue} className="min-[1200px]:col-span-6" />
+        <RecommendationsCard recommendations={data.recommendations} className="min-[1200px]:col-span-6" />
+        <RecentActivity activity={data.activity} className="min-[1200px]:col-span-12" />
       </div>
-
-      <p className={`${muted} px-1.5`}>Sample data. Figures, names and records are placeholders.</p>
     </div>
   );
 }

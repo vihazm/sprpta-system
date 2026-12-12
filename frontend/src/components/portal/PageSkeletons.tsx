@@ -82,7 +82,7 @@ export function AdminDashboardSkeleton() {
 const systemHealth: Cell[] = [
   [8, "min-h-[17rem]"], [4, "min-h-[17rem]"],
   [4, "min-h-[11rem]"], [4, "min-h-[11rem]"], [4, "min-h-[11rem]"],
-  [4, "min-h-[11rem]"], [4, "min-h-[11rem]"], [4, "min-h-[11rem]"],
+  [3, "min-h-[11rem]"], [3, "min-h-[11rem]"], [3, "min-h-[11rem]"], [3, "min-h-[11rem]"],
   [7, "min-h-[14rem]"], [5, "min-h-[14rem]"],
 ];
 
@@ -104,6 +104,60 @@ export function UsersSkeleton() {
   );
 }
 
+export function MasterDataSkeleton() {
+  return (
+    <div className={stack}>
+      <HeadingBar />
+      <SkeletonGrid cells={Array.from({ length: 8 }, (): Cell => [3, "min-h-[10.5rem]"])} />
+    </div>
+  );
+}
+
+export function RecordsSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-4 min-[1200px]:grid-cols-12">
+      <div className="min-[1200px]:col-span-8">
+        <TableCard rows={6} />
+      </div>
+      <SkeletonCard height="min-h-[12rem]" className="self-start min-[1200px]:col-span-4" />
+    </div>
+  );
+}
+
+export function MessageTemplatesSkeleton() {
+  return (
+    <div className={stack}>
+      <HeadingBar />
+      {Array.from({ length: 2 }, (_, i) => (
+        <SkeletonCard key={i} height="min-h-[26rem]" />
+      ))}
+    </div>
+  );
+}
+
+export function SettingsSkeleton() {
+  return (
+    <div className={stack}>
+      <HeadingBar />
+      <SkeletonGrid cells={[[5, "min-h-[22rem]"], [7, "min-h-[32rem]"]]} />
+    </div>
+  );
+}
+
+export const UsageLogsSkeleton = () => <TableCard rows={10} />;
+
+const statistics: Cell[] = [
+  [12, "min-h-[9rem]"],
+  [12, "min-h-[7rem]"],
+  [6, "min-h-[16rem]"], [6, "min-h-[16rem]"],
+  [4, "min-h-[14rem]"], [4, "min-h-[14rem]"], [4, "min-h-[14rem]"],
+  [4, "min-h-[16rem]"], [8, "min-h-[16rem]"],
+];
+
+export function StatisticsSkeleton() {
+  return <SkeletonGrid cells={statistics} />;
+}
+
 const l1Dashboard: Cell[] = [
   [8, "min-h-[32rem]"], [4, "min-h-[32rem]"],
   [12, "min-h-[8rem]"],
@@ -114,10 +168,9 @@ const l1Dashboard: Cell[] = [
 ];
 
 const l2Dashboard: Cell[] = [
-  [8, "min-h-[28rem]"], [4, "min-h-[28rem]"],
+  [12, "min-h-[7rem]"],
+  [8, "min-h-[36rem]"], [4, "min-h-[36rem]"],
   [4, "min-h-[16rem]"], [4, "min-h-[16rem]"], [4, "min-h-[16rem]"],
-  [4, "min-h-[16rem]"], [4, "min-h-[16rem]"], [4, "min-h-[16rem]"],
-  [12, "min-h-[12rem]"],
 ];
 
 const l3Dashboard: Cell[] = [
@@ -159,3 +212,55 @@ export function BusLookupSkeleton() {
 export const NewComplaintSkeleton = () => <FormCard rows={6} />;
 
 export const RecommendationSkeleton = () => <FormCard rows={3} className="max-w-[44rem]" />;
+
+// ---------------------------------------------------------------- Level 2 screens
+
+export const CasesSkeleton = () => <TableCard />;
+export const RecommendationsSkeleton = () => <TableCard rows={6} />;
+
+export function WorkloadSkeleton() {
+  return (
+    <div className={stack}>
+      <SkeletonGrid cells={[[3, "min-h-[6rem]"], [3, "min-h-[6rem]"], [3, "min-h-[6rem]"], [3, "min-h-[6rem]"]]} />
+      <TableCard rows={6} />
+    </div>
+  );
+}
+
+export const WatchlistSkeleton = () => <TableCard rows={6} />;
+export const ReportsSkeleton = () => <SkeletonCard height="min-h-[30rem]" />;
+
+export function CaseReviewSkeleton() {
+  return (
+    <div className={stack}>
+      <SkeletonCard height="min-h-[9rem]" />
+      <SkeletonGrid cells={[[8, "min-h-[30rem]"], [4, "min-h-[30rem]"]]} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Complainant screens
+
+export function CpDashboardSkeleton() {
+  return (
+    <div className={stack}>
+      <Skeleton className="h-3 w-44" />
+      <Skeleton className="h-[2.6rem] w-80 max-w-full" />
+      <SkeletonCard height="min-h-[5rem]" />
+      <SkeletonGrid cells={[[4, "min-h-[8rem]"], [4, "min-h-[8rem]"], [4, "min-h-[8rem]"]]} />
+      <SkeletonGrid cells={[[8, "min-h-[18rem]"], [4, "min-h-[18rem]"]]} />
+    </div>
+  );
+}
+
+export const CpFormSkeleton = () => <FormCard rows={6} className="max-w-[56rem]" />;
+
+export function CpComplaintsSkeleton() {
+  return (
+    <div className={stack}>
+      <Skeleton className="h-3 w-32" />
+      <Skeleton className="h-[2.4rem] w-64 max-w-full" />
+      <SkeletonGrid cells={[[5, "min-h-[26rem]"], [7, "min-h-[26rem]"]]} />
+    </div>
+  );
+}

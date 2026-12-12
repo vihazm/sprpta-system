@@ -10,6 +10,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.enums import ComplaintStatus
+from app.core.roles import UserRole
 from app.core.timezone import LOCAL
 from app.models import (
     Area,
@@ -27,6 +28,8 @@ from app.services.complaint_lookup_service import DUPLICATE_WINDOW_DAYS
 
 PAGE_SIZE = 10
 EDITABLE = (ComplaintStatus.DRAFT, ComplaintStatus.INCOMPLETE)
+# Everything Level 1 may still change: its own unfinished entries and the portal complaints it has not checked yet.
+OPEN_AT_LEVEL_ONE = (*EDITABLE, ComplaintStatus.SUBMITTED)
 # Every case that has left Level 1 (forwarded, or since moved on by Level 2 or Level 3).
 LEFT_LEVEL_ONE = (
     ComplaintStatus.FORWARDED,
@@ -92,7 +95,7 @@ def list_complaints(
     category_id: int | None = None,
     verification: str | None = None,
 ) -> ComplaintPage:
-    base = []
+    base = [Complaint.withdrawn_at.is_(None)]  # a portal complaint its complainant deleted is never listed
     if category_id is not None:
         base.append(Complaint.category_id == category_id)
     if verification == "failed":  # the bus could not be verified against the daily records
@@ -157,8 +160,8 @@ def list_complaints(
             severity_name=severity,
             complaint_date=c.complaint_date,
             updated_at=c.updated_at,
-            editable=c.status in EDITABLE,
-            possible_duplicate=dup and c.status in EDITABLE,
+            editable=c.status in OPEN_AT_LEVEL_ONE,
+            possible_duplicate=dup and c.status in OPEN_AT_LEVEL_ONE,
             bus_verification=c.bus_verification,
             synthetic=c.synthetic_batch_id is not None,
         )
@@ -171,7 +174,16 @@ def find_by_reference(db: Session, reference: str) -> ReferenceHit | None:
     row = db.execute(
         select(Complaint, Area.name, User.full_name)
         .outerjoin(Area, Area.id == Complaint.area_id)
-        .outerjoin(User, User.id == Complaint.assigned_l2_user_id)
+        # Once forwarded, the case is with the area's current Level 2 officer (not necessarily the one it went to).
+        .outerjoin(
+            User,
+            and_(
+                Complaint.assigned_l2_user_id.is_not(None),
+                User.area_id == Complaint.area_id,
+                User.role == UserRole.L2,
+                User.is_active,
+            ),
+        )
         .where(func.upper(Complaint.reference_number) == reference.strip().upper())
     ).one_or_none()
     if row is None:

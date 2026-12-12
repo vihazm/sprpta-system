@@ -15,7 +15,7 @@ def record(
     *,
     action: str,  # for example complaint.forward
     entity_type: str,
-    entity_id: int,
+    entity_id: int | None,  # None for a row that has no numeric id, such as a setting
     complaint_id: int | None = None,
     from_status: ComplaintStatus | None = None,
     to_status: ComplaintStatus | None = None,

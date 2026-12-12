@@ -13,6 +13,7 @@ export type DashboardSummary = {
   weekEntered: number;
   monthEntered: number;
   queues: Record<QueueKind, number>; // the shared Level 1 queues
+  suggestions: number; // portal suggestions and commendations waiting for the check
   byTarget: Record<TargetFilter, number>; // this officer's own complaints, by who they are against
   waiting: WaitingCase[];
   portal: PortalSubmission[];
@@ -32,7 +33,6 @@ export type Count = { label: string; count: number };
 
 export type AreaTotal = { name: string; count: number; hasOfficer: boolean };
 
-// The registration message to the complainant. Messaging is not built yet, so a message is only ever "due".
 export type ForwardedCase = {
   id: number;
   ref: string | null;
@@ -40,7 +40,7 @@ export type ForwardedCase = {
   title: string;
   area: string | null;
   when: string; // for example "10 min ago"
-  message: "due" | "none"; // a contact is on record, so a message is due once messaging is set up / no contact
+  message: "sent" | "not_sent" | "none"; // the registration message: sent, due but not sent, or no contact
 };
 
 // The lower cards of the dashboard, from GET /api/l1/dashboard/overview: this officer's own work.
