@@ -5,6 +5,7 @@ written to audit_log. The checks below are a second line of defence.
 """
 
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Interval,
+    Numeric,
     Text,
     Time,
     UniqueConstraint,
@@ -62,10 +64,12 @@ class Complaint(Base):
         ),
         CheckConstraint(
             f"status NOT IN {_ROUTED} OR (severity_id IS NOT NULL AND category_id IS NOT NULL "
-            "AND medium_id IS NOT NULL AND vehicle_id IS NOT NULL AND area_id IS NOT NULL "
+            "AND medium_id IS NOT NULL "
+            "AND (vehicle_id IS NOT NULL OR vehicle_number_entered IS NOT NULL) AND area_id IS NOT NULL "
             "AND assigned_l2_user_id IS NOT NULL)",
             name="routed_has_details",
         ),
+        CheckConstraint("reported_fare IS NULL OR reported_fare >= 0", name="reported_fare_not_negative"),
         CheckConstraint(
             "status <> 'rejected' OR (rejection_type IS NOT NULL AND rejection_reason IS NOT NULL)",
             name="rejected_has_reason",
@@ -145,7 +149,18 @@ class Complaint(Base):
     permit_id: Mapped[int | None] = mapped_column(ForeignKey("permits.id"))
     owner_person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))
     route_stand_id: Mapped[int | None] = mapped_column(ForeignKey("routes_stands.id"))
-    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))  # copied from the vehicle's registered area
+    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))  # the vehicle's registered area, or chosen by L1
+    # What the complainant reported, in their words. Never verified master data and never used to look anyone up.
+    reported_driver_name: Mapped[str | None] = mapped_column(Text)
+    reported_conductor_name: Mapped[str | None] = mapped_column(Text)
+    reported_owner_name: Mapped[str | None] = mapped_column(Text)
+    reported_route_number: Mapped[str | None] = mapped_column(Text)
+    reported_route_name: Mapped[str | None] = mapped_column(Text)
+    reported_origin: Mapped[str | None] = mapped_column(Text)
+    reported_destination: Mapped[str | None] = mapped_column(Text)
+    reported_fare: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    ticket_number: Mapped[str | None] = mapped_column(Text)
+    special_notes: Mapped[str | None] = mapped_column(Text)
     assigned_l2_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     rejection_type: Mapped[RejectionType | None] = mapped_column(RejectionTypeType)
     rejection_reason: Mapped[str | None] = mapped_column(Text)
