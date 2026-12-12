@@ -8,6 +8,7 @@ import { Note } from "@/components/dashboard/Note";
 import { SEVERITY_COLOR, type Severity } from "@/components/dashboard/severity";
 import { Chip, PillButton, muted } from "@/components/dashboard/ui";
 import { FieldError } from "@/components/login/FieldError";
+import { sendCorrections, type Intake } from "@/components/l1/intake/api";
 import { loadTrip, toBusRecord } from "@/components/l1/lookup/api";
 import { BusLookupPanel } from "@/components/l1/lookup/BusLookupPanel";
 import type { TripDetails } from "@/components/l1/lookup/types";
@@ -56,6 +57,31 @@ const MB = 1024 * 1024;
 const FILE_TYPES = ".pdf,.jpg,.jpeg,.png,.webp,.mp3,.m4a,.wav,.ogg,.mp4,.webm,.mov,.txt,.eml";
 
 // Fields filled in from the vehicle record are shown in green.
+const SUGGEST_LABEL: Record<string, string> = {
+  subject: "Subject",
+  vehicleNumber: "Bus number",
+  date: "Incident date",
+  incidentTime: "Incident time",
+  mobile: "Contact number",
+  email: "Email address",
+  name: "Complainant name",
+  categoryId: "Category",
+  incidentLocation: "Location",
+};
+
+// What the form holds, in the names the stored reading uses, so officer changes can be recorded against it.
+const FEEDBACK_FIELD: Record<string, string> = {
+  subject: "subject",
+  vehicleNumber: "bus_number",
+  date: "incident_date",
+  incidentTime: "incident_time",
+  mobile: "contact_number",
+  email: "email",
+  name: "complainant_name",
+  categoryId: "category_id",
+  incidentLocation: "incident_location",
+};
+
 const filledIn = `${inputClass} !bg-emerald-50`;
 
 const blank: ComplaintFields = {
@@ -120,7 +146,11 @@ export function ComplaintForm({
   layout = "page",
   onChanged,
   initialOptions,
+  prefill,
+  intake,
 }: {
+  intake?: Intake | null; // the stored reading this form was filled from; officer changes are recorded against it
+  prefill?: { id: number; values: Partial<ComplaintFields> }; // values read from a source, offered for empty fields only
   complaintId?: number;
   tripId?: number;
   initialOptions?: FormOptions; // the lists the form offers, read with the page; not used when continuing a saved case
@@ -225,6 +255,29 @@ export function ComplaintForm({
     };
   }, [complaintId, tripId, seeded]);
 
+  // Values suggested from a source go only into fields the officer has not filled, so nothing typed is lost.
+  const [prefillSeen, setPrefillSeen] = useState(0);
+  const [suggestions, setSuggestions] = useState<{ key: keyof ComplaintFields; label: string; mine: string; theirs: string; value: unknown }[]>([]);
+  if (prefill && prefill.id !== prefillSeen) {
+    // Adjusted while rendering, once per offer: an empty field takes the suggestion; a field the officer already
+    // filled with something different keeps their value and the difference is offered for them to decide.
+    setPrefillSeen(prefill.id);
+    const next = { ...values } as Record<string, unknown>;
+    const differ: typeof suggestions = [];
+    for (const [key, value] of Object.entries(prefill.values) as [keyof ComplaintFields, unknown][]) {
+      if (value === "" || value === null || value === undefined) continue;
+      const current = values[key];
+      if (current === "" || current === null || (key === "date" && current === today())) next[key] = value;
+      else if (String(current) !== String(value) && key in SUGGEST_LABEL) {
+        const show = (v: unknown) => (key === "categoryId" ? options?.categories.find((c) => c.id === v)?.name ?? String(v) : String(v));
+        differ.push({ key, label: SUGGEST_LABEL[key as string], mine: show(current), theirs: show(value), value });
+      }
+    }
+    setValues(next as ComplaintFields);
+    setSuggestions(differ);
+    setFormKey((key) => key + 1);
+  }
+
   function set<K extends keyof ComplaintFields>(key: K, value: ComplaintFields[K]) {
     setValues((v) => ({ ...v, [key]: value }));
   }
@@ -261,6 +314,24 @@ export function ComplaintForm({
     }
   }
 
+  // The fields the officer changed from what the reading found are recorded against that reading, once per change.
+  const sentCorrections = useRef("");
+  async function recordCorrections() {
+    if (!intake) return;
+    const changes: { field: string; value: string | null }[] = [];
+    for (const [key, field] of Object.entries(FEEDBACK_FIELD)) {
+      const mine = values[key as keyof ComplaintFields];
+      const mineText = mine === null || mine === "" ? null : String(mine);
+      const found = intake.extracted_data[field];
+      const foundText = found === null || found === undefined ? null : String(found);
+      if (mineText !== foundText) changes.push({ field, value: mineText });
+    }
+    const signature = intake.intake_id + JSON.stringify(changes);
+    if (changes.length === 0 || signature === sentCorrections.current) return;
+    sentCorrections.current = signature;
+    await sendCorrections(intake.intake_id, changes); // a refused change (for example a date that is not a date) is left for the form's own checks
+  }
+
   // Saves the form as a draft, or updates the saved one. Quiet saves stay silent when the form is not valid yet.
   function ensureSaved(quiet = false): Promise<SavedComplaint | null> {
     if (!saving.current) {
@@ -272,6 +343,7 @@ export function ComplaintForm({
           return null;
         }
         setSaved(result.data);
+        void recordCorrections();
         return result.data;
       })().finally(() => {
         saving.current = null;
@@ -944,6 +1016,20 @@ export function ComplaintForm({
 
   return (
     <div key={formKey} className="flex flex-col gap-4">
+      {suggestions.length > 0 && (
+        <div role="group" aria-label="Different values suggested" className="flex flex-col gap-2 rounded-[0.9rem] border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="m-0 text-[0.84rem] font-bold text-amber-900">The reading found different values from what you entered. Your values were kept.</p>
+          {suggestions.map((x) => (
+            <div key={x.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.82rem]">
+              <b className="w-36">{x.label}</b>
+              <span>Yours: <b>{x.mine}</b></span>
+              <span>Suggested: <b>{x.theirs}</b></span>
+              <button type="button" className="focus-ring cursor-pointer font-bold text-crimson-hover hover:underline" onClick={() => { set(x.key, x.value as never); setSuggestions((l) => l.filter((y) => y.key !== x.key)); setFormKey((k) => k + 1); }}>Use suggestion</button>
+              <button type="button" className="focus-ring cursor-pointer font-bold text-crimson-hover hover:underline" onClick={() => setSuggestions((l) => l.filter((y) => y.key !== x.key))}>Keep mine</button>
+            </div>
+          ))}
+        </div>
+      )}
       <p className={muted}>
         <span className="font-bold text-crimson">*</span> needed before the complaint can be forwarded. A draft or an
         incomplete complaint can be saved without them.
