@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.core.enums import ComplaintStatus, PersonType, VehicleType
@@ -13,6 +13,8 @@ from app.models import (
     Complaint,
     ComplaintAttachment,
     ComplaintCategory,
+    ComplaintCategoryTarget,
+    ComplaintDutySnapshot,
     ComplaintMedium,
     Permit,
     Person,
@@ -273,9 +275,12 @@ def test_forwarding_names_everything_that_is_missing(client, lists):
     response = client.post(f"{URL}/{draft['id']}/forward")
     assert response.status_code == 422 and error_code(response) == "missing_details"
     message = response.json()["detail"]["message"]
-    for needed in ("a vehicle that is on record", "route or stand", "subject", "description", "complainant name"):
+    # A bus that is not on record no longer blocks forwarding by itself; it needs the officer to choose the area.
+    # A route is optional now, and nothing about a daily trip is ever asked for.
+    for needed in ("responsible area", "subject", "description", "complainant name"):
         assert needed in message
-    assert "medium" not in message
+    for not_needed in ("medium", "route", "trip", "duty", "vehicle that is on record"):
+        assert not_needed not in message
 
 
 def test_an_anonymous_complaint_does_not_need_a_name_to_be_forwarded(client, lists):
@@ -678,3 +683,88 @@ def test_status_reports_each_capability_honestly(client, db, lists, monkeypatch)
     monkeypatch.setattr("app.services.llm_extractor._probe", None)
     monkeypatch.setattr("app.services.llm_extractor.settings.ai_base_url", "http://127.0.0.1:9")
     assert client.get("/api/l1/analysis/status").json()["capabilities"]["llm_extraction"] == "unavailable"
+
+
+# ---------------------------------------------------------------- simplified registration: bus number and date only
+
+
+def test_a_complaint_is_forwarded_with_no_daily_trip_and_no_route(client, db, lists):
+    draft = new_draft(client, lists, route_stand_id=None)
+    assert draft["trip_id"] is None and draft["duty"] is None and draft["route_stand_id"] is None
+    sent = client.post(f"{URL}/{draft['id']}/forward")
+    assert sent.status_code == 200 and sent.json()["status"] == "forwarded"
+    assert db.scalar(select(func.count()).select_from(ComplaintDutySnapshot)) == 0  # nothing about a trip was needed
+
+
+def test_reported_details_and_special_notes_are_kept_and_create_no_person(client, db, lists):
+    people_before = db.scalar(select(func.count()).select_from(Person))
+    extra = {
+        "reported_driver_name": "Sunil", "reported_conductor_name": "Nimal", "reported_owner_name": "Perera",
+        "reported_route_number": "375/2", "reported_route_name": "Akuressa - Galle", "reported_origin": "Galle",
+        "reported_destination": "Matara", "reported_fare": "250.00", "ticket_number": "A12345",
+        "special_notes": "Reported journey from Galle to Matara.",
+    }
+    draft = new_draft(client, lists, **extra)
+    for key, value in extra.items():
+        assert str(draft[key]) in (value, "250.00", "250") if key == "reported_fare" else draft[key] == value
+    again = client.get(f"{URL}/{draft['id']}").json()
+    assert again["special_notes"] == extra["special_notes"] and again["reported_conductor_name"] == "Nimal"
+    cleared = client.put(f"{URL}/{draft['id']}", json=form(lists)).json()  # a form without them clears them
+    assert cleared["special_notes"] is None and cleared["reported_driver_name"] is None
+    assert db.scalar(select(func.count()).select_from(Person)) == people_before  # a reported name is not a person record
+    assert client.post(URL, json=form(lists, reported_fare="-5")).status_code == 422
+
+
+def test_a_bus_that_is_not_on_record_is_forwarded_once_the_officer_chooses_the_area(client, db, lists):
+    draft = new_draft(client, lists, vehicle_number="ZZ-9999", route_stand_id=None)
+    assert draft["vehicle"] is None and draft["bus_verification"] == "not_found" and draft["area_id"] is None
+    check = client.get(f"{URL}/{draft['id']}/forward-check").json()
+    assert check["ready"] is False and "responsible area" in check["missing"]
+    assert error_code(client.post(f"{URL}/{draft['id']}/forward")) == "missing_details"
+
+    saved = client.put(f"{URL}/{draft['id']}", json=form(lists, vehicle_number="ZZ-9999", route_stand_id=None, area_id=lists.area.id))
+    assert saved.status_code == 200 and saved.json()["area_name"] == lists.area.name
+    sent = client.post(f"{URL}/{draft['id']}/forward").json()
+    assert sent["status"] == "forwarded" and sent["vehicle_number"] == "ZZ-9999" and sent["vehicle"] is None
+    assert sent["assigned_l2_name"] == "Ruwan Silva"
+    row = db.get(Complaint, draft["id"])
+    assert row.vehicle_id is None and row.vehicle_number_entered == "ZZ-9999"
+    assert error_code(client.post(URL, json=form(lists, area_id=999999))) == "unknown_area"
+
+
+def test_the_vehicles_area_wins_over_a_chosen_one_when_the_bus_is_on_record(client, db, lists):
+    other = Area(name="Matara")
+    db.add(other)
+    db.commit()
+    draft = new_draft(client, lists, area_id=other.id)
+    assert draft["area_id"] == lists.area.id  # the registered area of the vehicle, never the request's
+
+
+def test_duplicates_are_found_by_the_reported_number_when_the_bus_has_no_record(client, db, lists):
+    kwargs = dict(vehicle_number="ZZ-9999", area_id=lists.area.id, subject="No ticket was issued")
+    first = new_draft(client, lists, **kwargs)
+    assert client.post(f"{URL}/{first['id']}/forward").status_code == 200
+    second = new_draft(client, lists, **kwargs)
+    found = client.get(f"{URL}/{second['id']}/duplicates").json()
+    assert [c["id"] for c in found] == [first["id"]]
+    other_bus = new_draft(client, lists, **{**kwargs, "vehicle_number": "ZZ-1111"})
+    assert client.get(f"{URL}/{other_bus['id']}/duplicates").json() == []
+
+
+def test_a_category_must_belong_to_the_selected_type(client, db, lists):
+    conductor = target_id(db, "conductor")
+    reckless = ComplaintCategory(name="Reckless Driving")
+    db.add(reckless)
+    db.flush()
+    # A type with no links accepts every category, so the driver type gets its own to make the rule apply to it too.
+    db.add_all([
+        ComplaintCategoryTarget(category_id=lists.category.id, target_type_id=conductor),
+        ComplaintCategoryTarget(category_id=reckless.id, target_type_id=lists.driver_target),
+    ])
+    db.commit()
+    options = client.get(f"{URL}/options").json()
+    assert next(c for c in options["categories"] if c["id"] == lists.category.id)["target_ids"] == [conductor]
+    assert any(a["name"] == lists.area.name for a in options["areas"])
+    wrong = client.post(URL, json=form(lists, target_type_id=lists.driver_target))
+    assert wrong.status_code == 422 and error_code(wrong) == "invalid_category"
+    assert client.post(URL, json=form(lists, target_type_id=conductor)).status_code == 201

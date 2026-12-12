@@ -134,6 +134,16 @@ def _out(db: Session, complaint: Complaint) -> ComplaintOut:
         description=complaint.description,
         area_id=complaint.area_id,
         area_name=area.name if area else None,
+        reported_driver_name=complaint.reported_driver_name,
+        reported_conductor_name=complaint.reported_conductor_name,
+        reported_owner_name=complaint.reported_owner_name,
+        reported_route_number=complaint.reported_route_number,
+        reported_route_name=complaint.reported_route_name,
+        reported_origin=complaint.reported_origin,
+        reported_destination=complaint.reported_destination,
+        reported_fare=complaint.reported_fare,
+        ticket_number=complaint.ticket_number,
+        special_notes=complaint.special_notes,
         assigned_l2_name=officer.full_name if officer else None,
         rejection_type=complaint.rejection_type,
         rejection_reason=complaint.rejection_reason,
@@ -278,6 +288,7 @@ def _apply_form(db: Session, principal: Principal, complaint: Complaint, data: C
     must_exist(db, Severity, data.severity_id, "severity")
     must_exist(db, RouteStand, data.route_stand_id, "route_stand")
     must_exist(db, Person, data.subject_person_id, "person")
+    must_exist(db, Area, data.area_id, "area")
     target = _check_target(db, data)
     if data.complaint_date and data.complaint_date > datetime.now(LOCAL).date():
         raise ComplaintError(422, "future_date", "The date cannot be in the future.")
@@ -301,6 +312,16 @@ def _apply_form(db: Session, principal: Principal, complaint: Complaint, data: C
     complaint.severity_id = data.severity_id
     complaint.subject = _clean(data.subject)
     complaint.description = _clean(data.description)
+    complaint.reported_driver_name = _clean(data.reported_driver_name)
+    complaint.reported_conductor_name = _clean(data.reported_conductor_name)
+    complaint.reported_owner_name = _clean(data.reported_owner_name)
+    complaint.reported_route_number = _clean(data.reported_route_number)
+    complaint.reported_route_name = _clean(data.reported_route_name)
+    complaint.reported_origin = _clean(data.reported_origin)
+    complaint.reported_destination = _clean(data.reported_destination)
+    complaint.reported_fare = data.reported_fare
+    complaint.ticket_number = _clean(data.ticket_number)
+    complaint.special_notes = _clean(data.special_notes)
 
     number = _clean(data.vehicle_number)
     snapshot = _snapshot_of(db, complaint)
@@ -352,7 +373,9 @@ def _apply_form(db: Session, principal: Principal, complaint: Complaint, data: C
 
     complaint.vehicle_number_entered = number
     complaint.vehicle_id = vehicle.id if vehicle else None
-    complaint.area_id = vehicle.registered_area_id if vehicle else None
+    # The vehicle's registered area decides who receives it. A number that matches no record has no area, so the
+    # officer chooses one; it is never guessed.
+    complaint.area_id = vehicle.registered_area_id if vehicle else data.area_id
 
 
 def _already_created(db: Session, principal: Principal, request_id: str | None) -> Complaint | None:
@@ -431,8 +454,8 @@ def _missing_details(complaint: Complaint) -> list[str]:
     needed = {
         "medium": complaint.medium_id,
         "date": complaint.complaint_date,
-        "a vehicle that is on record": complaint.vehicle_id,
-        "route or stand": complaint.route_stand_id,
+        "bus number": complaint.vehicle_number_entered,
+        "responsible area": complaint.area_id,
         "category": complaint.category_id,
         "who the complaint is against": complaint.target_type_id,
         "severity": complaint.severity_id,

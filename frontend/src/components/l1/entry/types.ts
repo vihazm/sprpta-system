@@ -18,6 +18,7 @@ export type FormOptions = {
   targets: TargetOption[];
   severities: SeverityOption[];
   routes: RouteOption[];
+  areas: Option[];
 };
 
 export type ComplainantType = "passenger" | "driver" | "conductor" | "owner" | "other";
@@ -78,6 +79,18 @@ export type ComplaintFields = {
   severityId: number | null;
   subject: string;
   description: string;
+  // Reported by the complainant: optional and never verified.
+  reportedDriver: string;
+  reportedConductor: string;
+  reportedOwner: string;
+  reportedRouteNumber: string;
+  reportedRouteName: string;
+  reportedOrigin: string;
+  reportedDestination: string;
+  reportedFare: string;
+  ticketNumber: string;
+  specialNotes: string;
+  areaId: number | null; // chosen by the officer only when the bus number matches no vehicle record
 };
 
 export type ComplaintStatus = "draft" | "incomplete" | "forwarded" | "rejected" | "other";

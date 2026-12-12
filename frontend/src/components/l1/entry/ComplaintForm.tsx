@@ -10,7 +10,6 @@ import { Chip, PillButton, muted } from "@/components/dashboard/ui";
 import { FieldError } from "@/components/login/FieldError";
 import { sendCorrections, type Intake } from "@/components/l1/intake/api";
 import { loadTrip, toBusRecord } from "@/components/l1/lookup/api";
-import { BusLookupPanel } from "@/components/l1/lookup/BusLookupPanel";
 import type { TripDetails } from "@/components/l1/lookup/types";
 import { notify } from "@/lib/notify";
 import { validateIdentifier } from "@/lib/validators";
@@ -27,6 +26,7 @@ import {
   saveComplaint,
   uploadAttachment,
 } from "./api";
+import { AdditionalDetails } from "./AdditionalDetails";
 import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
 import { RejectPanel } from "./RejectPanel";
@@ -69,6 +69,7 @@ const SUGGEST_LABEL: Record<string, string> = {
   incidentLocation: "Location",
 };
 
+
 // What the form holds, in the names the stored reading uses, so officer changes can be recorded against it.
 const FEEDBACK_FIELD: Record<string, string> = {
   subject: "subject",
@@ -80,6 +81,7 @@ const FEEDBACK_FIELD: Record<string, string> = {
   name: "complainant_name",
   categoryId: "category_id",
   incidentLocation: "incident_location",
+  targetId: "target_type_id",
 };
 
 const filledIn = `${inputClass} !bg-emerald-50`;
@@ -104,6 +106,17 @@ const blank: ComplaintFields = {
   severityId: null,
   subject: "",
   description: "",
+  reportedDriver: "",
+  reportedConductor: "",
+  reportedOwner: "",
+  reportedRouteNumber: "",
+  reportedRouteName: "",
+  reportedOrigin: "",
+  reportedDestination: "",
+  reportedFare: "",
+  ticketNumber: "",
+  specialNotes: "",
+  areaId: null,
 };
 
 function Step({ children }: { children: string }) {
@@ -167,7 +180,6 @@ export function ComplaintForm({
   const [vehicle, setVehicle] = useState<VehicleRecord | null>(null);
   const [vehicleMissing, setVehicleMissing] = useState(false);
   const [transport, setTransport] = useState("Bus");
-  const [lookupOpen, setLookupOpen] = useState(false); // the Find bus panel inside the form
   const [record, setRecord] = useState<BusRecord | null>(null); // the verified daily record of the selected bus
   const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
   const [busy, setBusy] = useState(false);
@@ -194,7 +206,6 @@ export function ComplaintForm({
     const found = await lookupVehicle(trip.busNumber);
     setRecord(toBusRecord(trip));
     setTransport("Bus");
-    setLookupOpen(false);
     setVehicle(found.ok ? found.data : null);
     setVehicleMissing(false);
     setCandidates([]);
@@ -217,14 +228,6 @@ export function ComplaintForm({
         "Nobody on duty is named and nothing is guessed. Finish the details by hand or save it as incomplete.",
       );
     }
-  }
-
-  // Use Details in Complaint: the record is read from the backend again, so a record that was withdrawn since it
-  // was selected is caught here and not at save time.
-  async function adoptTrip(id: number) {
-    const fresh = await loadTrip(id);
-    if (!fresh.ok) return fail("That record is no longer available", fresh);
-    await applyTrip(fresh.data, values);
   }
 
   useEffect(() => {
@@ -430,7 +433,6 @@ export function ComplaintForm({
     setVehicle(null);
     setVehicleMissing(false);
     setCandidates([]);
-    setLookupOpen(false);
     setTimeout(() => vehicleBox.current?.focus(), 0);
   }
 
@@ -518,7 +520,6 @@ export function ComplaintForm({
     setFinished(null);
     setRecord(null);
     requestId.current = null;
-    setLookupOpen(false);
     setTransport("Bus");
     setTouched({ mobile: false, email: false });
     setFormKey((key) => key + 1);
@@ -596,8 +597,8 @@ export function ComplaintForm({
     values.anonymous || values.name.trim() !== "",
     values.date !== "",
     values.mediumId !== null,
-    vehicle !== null,
-    values.routeId !== null,
+    values.vehicleNumber.trim() !== "",
+    vehicle !== null || values.areaId !== null,
     values.targetId !== null,
     values.categoryId !== null,
     values.severityId !== null,
@@ -618,25 +619,8 @@ export function ComplaintForm({
   const busSection = (
     <>
       <Step>{titles.bus}</Step>
-      {lookupOpen && (
-        <div className="flex flex-col gap-3 rounded-[1.25rem] border-[1.5px] border-crimson/25 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-[0.95rem] font-extrabold">Find bus · Bus &amp; permit lookup</p>
-            <PillButton onClick={() => setLookupOpen(false)}>
-              <Icon name="close" size={12} />
-              Close
-            </PillButton>
-          </div>
-          <BusLookupPanel
-            initialDate={values.date}
-            initialBus={values.vehicleNumber}
-            hint="Use Details in Complaint fills this form from the verified record and closes the lookup."
-            onUse={(trip) => void adoptTrip(trip.id)}
-          />
-        </div>
-      )}
       {record ? (
-        <SelectedBusDetails record={record} busy={busy} onChange={clearBus} onSearch={() => setLookupOpen(true)} />
+        <SelectedBusDetails record={record} busy={busy} onChange={clearBus} />
       ) : (
         <>
           <div className="grid gap-3.5 sm:grid-cols-3">
@@ -687,14 +671,14 @@ export function ComplaintForm({
             </Field>
           </div>
           <div className="grid gap-3.5 sm:grid-cols-3">
-            <Field label="Route or stand *" htmlFor="c-route">
+            <Field label="Route or stand (optional)" htmlFor="c-route">
               <select
                 id="c-route"
                 className={vehicle ? filledIn : inputClass}
                 value={values.routeId ?? ""}
                 onChange={(e) => set("routeId", e.target.value ? Number(e.target.value) : null)}
               >
-                <option value="">Choose a route or stand</option>
+                <option value="">Not stated</option>
                 {places.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -702,32 +686,41 @@ export function ComplaintForm({
                 ))}
               </select>
             </Field>
-            <Field label="Area" htmlFor="c-area">
-              <input
-                id="c-area"
-                readOnly
-                className={vehicle ? filledIn : inputClass}
-                value={vehicle ? `${vehicle.area} (from the vehicle)` : ""}
-                placeholder="Filled in from the vehicle"
-              />
-            </Field>
-            <div className="flex flex-col justify-end gap-1.5">
-              {transport === "Bus" ? (
-                <PillButton className="!h-11 justify-start" disabled={busy} onClick={() => setLookupOpen(true)}>
-                  <Icon name="search" />
-                  Find bus
-                </PillButton>
-              ) : (
-                <p className={muted}>Trishaws have no daily trip records. Enter the number and the route by hand.</p>
-              )}
-            </div>
+            {vehicle || !values.vehicleNumber.trim() ? (
+              <Field label="Area" htmlFor="c-area">
+                <input
+                  id="c-area"
+                  readOnly
+                  className={vehicle ? filledIn : inputClass}
+                  value={vehicle ? `${vehicle.area} (from the vehicle)` : ""}
+                  placeholder="Filled in from the vehicle"
+                />
+              </Field>
+            ) : (
+              <Field label="Responsible area *" htmlFor="c-area-pick">
+                <select
+                  id="c-area-pick"
+                  className={inputClass}
+                  value={values.areaId ?? ""}
+                  onChange={(e) => set("areaId", e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">Choose the area</option>
+                  {options.areas.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
           </div>
-          {transport === "Bus" && (
-            <p className={muted}>
-              Find bus looks up the verified trip, permit, owner, driver and conductor for the incident date and fills them
-              in here. A bus typed by hand is not verified, so no one on duty is named.
-            </p>
-          )}
+          <p className={muted}>
+            The bus number and the incident date identify the incident. The permit, owner and registered route shown below
+            come from the vehicle record and describe the vehicle, not that day&apos;s trip.
+            {values.vehicleNumber.trim() && !vehicle && vehicleMissing
+              ? " This number is not on record, so it is kept as reported and marked unverified. Choose the responsible area."
+              : ""}
+          </p>
           {vehicle && (
             <div
               className={`flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[1.1rem] px-4 py-3 text-[0.78rem] ${
@@ -927,6 +920,7 @@ export function ComplaintForm({
           onChange={(e) => set("description", e.target.value)}
         />
       </Field>
+      <AdditionalDetails values={values} set={set} />
     </>
   );
 

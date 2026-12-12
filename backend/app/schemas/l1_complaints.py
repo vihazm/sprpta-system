@@ -1,6 +1,7 @@
 """Request and response shapes of the Level 1 complaint form (Quick entry, UC-L1-01 to UC-L1-10)."""
 
 from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
@@ -50,6 +51,21 @@ class ComplaintForm(BaseModel):
     severity_id: Id | None = None
     subject: Text | None = Field(default=None, max_length=200)
     description: Text | None = Field(default=None, max_length=5000)
+    # What the complainant reported, in their words. Optional, and never taken as verified: no person or vehicle
+    # record is created or looked up from it.
+    reported_driver_name: Text | None = Field(default=None, max_length=120)
+    reported_conductor_name: Text | None = Field(default=None, max_length=120)
+    reported_owner_name: Text | None = Field(default=None, max_length=120)
+    reported_route_number: Text | None = Field(default=None, max_length=40)
+    reported_route_name: Text | None = Field(default=None, max_length=200)
+    reported_origin: Text | None = Field(default=None, max_length=120)
+    reported_destination: Text | None = Field(default=None, max_length=120)
+    reported_fare: Decimal | None = Field(default=None, ge=0, le=1_000_000, decimal_places=2)
+    ticket_number: Text | None = Field(default=None, max_length=60)
+    special_notes: Text | None = Field(default=None, max_length=2000)
+    # The responsible area, chosen by the officer only when the bus number matches no vehicle record. When it does
+    # match, the vehicle's registered area is used and this is ignored.
+    area_id: Id | None = None
 
 
 class RejectBody(BaseModel):
@@ -94,6 +110,7 @@ class FormOptions(BaseModel):
     targets: list[TargetOption]
     severities: list[SeverityOption]
     routes_stands: list[RouteStandOption]
+    areas: list[Named]  # for choosing the responsible area when a bus number matches no vehicle record
 
 
 class VehicleLookup(BaseModel):
@@ -211,6 +228,16 @@ class ComplaintOut(BaseModel):
     description: str | None
     area_id: int | None
     area_name: str | None
+    reported_driver_name: str | None = None
+    reported_conductor_name: str | None = None
+    reported_owner_name: str | None = None
+    reported_route_number: str | None = None
+    reported_route_name: str | None = None
+    reported_origin: str | None = None
+    reported_destination: str | None = None
+    reported_fare: Decimal | None = None
+    ticket_number: str | None = None
+    special_notes: str | None = None
     assigned_l2_name: str | None
     rejection_type: RejectionType | None
     rejection_reason: str | None

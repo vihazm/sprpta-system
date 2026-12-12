@@ -92,6 +92,17 @@ type ApiComplaint = {
   complaint_date: string | null;
   incident_time: string | null;
   incident_location: string | null;
+  reported_driver_name: string | null;
+  reported_conductor_name: string | null;
+  reported_owner_name: string | null;
+  reported_route_number: string | null;
+  reported_route_name: string | null;
+  reported_origin: string | null;
+  reported_destination: string | null;
+  reported_fare: string | number | null;
+  ticket_number: string | null;
+  special_notes: string | null;
+  area_id: number | null;
   vehicle_number: string | null;
   vehicle: ApiVehicle | null;
   trip_id: number | null;
@@ -163,6 +174,17 @@ function toComplaint(c: ApiComplaint): SavedComplaint {
       severityId: c.severity_id,
       subject: c.subject ?? "",
       description: c.description ?? "",
+      reportedDriver: c.reported_driver_name ?? "",
+      reportedConductor: c.reported_conductor_name ?? "",
+      reportedOwner: c.reported_owner_name ?? "",
+      reportedRouteNumber: c.reported_route_number ?? "",
+      reportedRouteName: c.reported_route_name ?? "",
+      reportedOrigin: c.reported_origin ?? "",
+      reportedDestination: c.reported_destination ?? "",
+      reportedFare: c.reported_fare === null ? "" : String(c.reported_fare),
+      ticketNumber: c.ticket_number ?? "",
+      specialNotes: c.special_notes ?? "",
+      areaId: c.vehicle ? null : c.area_id,
     },
     vehicle: c.vehicle ? toVehicle(c.vehicle) : null,
     duty: c.duty ? toDuty(c.duty) : null,
@@ -201,6 +223,17 @@ function toBody(f: ComplaintFields) {
     severity_id: f.severityId,
     subject: blankToNull(f.subject),
     description: blankToNull(f.description),
+    reported_driver_name: blankToNull(f.reportedDriver),
+    reported_conductor_name: blankToNull(f.reportedConductor),
+    reported_owner_name: blankToNull(f.reportedOwner),
+    reported_route_number: blankToNull(f.reportedRouteNumber),
+    reported_route_name: blankToNull(f.reportedRouteName),
+    reported_origin: blankToNull(f.reportedOrigin),
+    reported_destination: blankToNull(f.reportedDestination),
+    reported_fare: blankToNull(f.reportedFare),
+    ticket_number: blankToNull(f.ticketNumber),
+    special_notes: blankToNull(f.specialNotes),
+    area_id: f.areaId,
   };
 }
 
@@ -213,6 +246,7 @@ export async function loadOptions(): Promise<ApiResult<FormOptions>> {
     targets: { id: number; name: string; code: TargetCode }[];
     severities: { id: number; name: string; forward_days: number }[];
     routes_stands: { id: number; name: string; kind: "route" | "stand"; area_id: number | null }[];
+    areas: { id: number; name: string }[];
   }>(`${COMPLAINTS}/options`);
   return mapData(result, (body) => ({
     mediums: body.mediums,
@@ -220,6 +254,7 @@ export async function loadOptions(): Promise<ApiResult<FormOptions>> {
     targets: body.targets,
     severities: body.severities.map((s) => ({ id: s.id, name: s.name, forwardDays: s.forward_days })),
     routes: body.routes_stands.map((r) => ({ id: r.id, name: r.name, kind: r.kind, areaId: r.area_id })),
+    areas: body.areas,
   }));
 }
 

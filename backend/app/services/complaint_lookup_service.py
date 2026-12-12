@@ -58,6 +58,7 @@ def form_options(db: Session) -> FormOptions:
         targets=list_targets(db),
         severities=[SeverityOption(id=s.id, name=s.name, forward_days=s.forward_days) for s in severities],
         routes_stands=[RouteStandOption(id=p.id, name=p.name, kind=p.kind.value, area_id=p.area_id) for p in places],
+        areas=[Named(id=a.id, name=a.name) for a in db.scalars(select(Area).where(Area.is_active).order_by(Area.name))],
     )
 
 
@@ -166,11 +167,15 @@ def duplicate_candidates(db: Session, complaint: Complaint) -> list[DuplicateCan
 
     Nothing is merged or deleted: L1 records a choice for each one separately.
     """
-    if complaint.vehicle_id is None:
+    if complaint.vehicle_id is not None:
+        same_bus = Complaint.vehicle_id == complaint.vehicle_id
+    elif complaint.vehicle_number_entered:  # a bus with no record: matched on the number as reported
+        same_bus = func.upper(Complaint.vehicle_number_entered) == complaint.vehicle_number_entered.upper()
+    else:
         return []
     earlier = db.scalars(
         select(Complaint).where(
-            Complaint.vehicle_id == complaint.vehicle_id,
+            same_bus,
             Complaint.id != complaint.id,
             Complaint.reference_number.is_not(None),
             func.coalesce(Complaint.registered_at, Complaint.created_at) >= datetime.now(LOCAL) - timedelta(days=DUPLICATE_WINDOW_DAYS),

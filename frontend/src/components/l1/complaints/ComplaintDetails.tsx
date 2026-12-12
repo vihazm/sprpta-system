@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, Chip, PillLink, muted } from "@/components/dashboard/ui";
 import { SelectedBusDetails } from "@/components/l1/entry/SelectedBusDetails";
 import type { FormOptions, SavedComplaint } from "@/components/l1/entry/types";
 import { STATUS_TONE, statusLabel } from "@/components/l1/status";
+import { api } from "@/lib/api-client";
 
-const TABS = ["Overview", "Evidence", "Vehicle & Duty", "History"] as const;
+const TABS = ["Overview", "Evidence", "Vehicle", "History"] as const;
 type Tab = (typeof TABS)[number];
 
 function Item({ label, value }: { label: string; value: string | null | undefined }) {
@@ -18,6 +19,18 @@ function Item({ label, value }: { label: string; value: string | null | undefine
     </div>
   );
 }
+
+type HistoryEvent = {
+  id: number;
+  action: string;
+  occurred_at: string;
+  actor: string | null;
+  from_status: string | null;
+  to_status: string | null;
+  reason: string | null;
+};
+
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -34,11 +47,36 @@ const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round
 // can be continued. Only what the server returns is shown: Level 2 reasoning is never part of it.
 export function ComplaintDetails({ complaint, options }: { complaint: SavedComplaint; options?: FormOptions }) {
   const [tab, setTab] = useState<Tab>("Overview");
+  // The complaint's own audit events, read when the History tab is first opened.
+  const [history, setHistory] = useState<HistoryEvent[] | "error" | null>(null);
+  useEffect(() => {
+    if (tab !== "History" || history !== null) return;
+    let current = true;
+    (async () => {
+      const result = await api<{ items: HistoryEvent[] }>(`/api/l1/complaints/${complaint.id}/history`);
+      if (current) setHistory(result.ok ? result.data.items : "error");
+    })();
+    return () => {
+      current = false;
+    };
+  }, [tab, history, complaint.id]);
   const v = complaint.values;
   const label = statusLabel(complaint.status);
   const editable = complaint.status === "draft" || complaint.status === "incomplete";
   const name = (list: { id: number; name: string }[] | undefined, id: number | null) => list?.find((o) => o.id === id)?.name ?? null;
   const route = options?.routes.find((r) => r.id === v.routeId)?.name ?? complaint.duty?.route ?? null;
+
+  const reported: [string, string][] = [
+    ["Driver", v.reportedDriver],
+    ["Conductor", v.reportedConductor],
+    ["Vehicle owner", v.reportedOwner],
+    ["Route number", v.reportedRouteNumber],
+    ["Route name", v.reportedRouteName],
+    ["Starting location", v.reportedOrigin],
+    ["Destination", v.reportedDestination],
+    ["Reported fare (LKR)", v.reportedFare],
+    ["Ticket number", v.ticketNumber],
+  ];
 
   return (
     <div className="flex flex-col gap-4">
@@ -98,6 +136,21 @@ export function ComplaintDetails({ complaint, options }: { complaint: SavedCompl
               <Item label="Mobile" value={v.anonymous ? null : v.mobile} />
               <Item label="Email" value={v.anonymous ? null : v.email} />
             </Group>
+            {reported.some(([, value]) => value) && (
+              <Group title="Additional details (reported, not verified)">
+                {reported
+                  .filter(([, value]) => value)
+                  .map(([label, value]) => (
+                    <Item key={label} label={label} value={value} />
+                  ))}
+              </Group>
+            )}
+            {v.specialNotes && (
+              <div>
+                <p className={muted}>Special notes</p>
+                <p className="m-0 whitespace-pre-line break-words text-[0.88rem] text-ink">{v.specialNotes}</p>
+              </div>
+            )}
           </div>
         )}
 
@@ -119,23 +172,22 @@ export function ComplaintDetails({ complaint, options }: { complaint: SavedCompl
           </div>
         )}
 
-        {tab === "Vehicle & Duty" && (
+        {tab === "Vehicle" && (
           <div className="flex flex-col gap-3">
-            {complaint.duty ? (
-              <SelectedBusDetails record={complaint.duty} heading="Verified duty record saved with this complaint" />
-            ) : (
-              <p className="m-0 text-[0.88rem]">
-                No verified duty record is saved with this complaint.
-                {complaint.busVerification ? ` Bus check result: ${complaint.busVerification.replaceAll("_", " ")}.` : ""}
-              </p>
-            )}
+            <Group title="Bus">
+              <Item label="Bus number (as reported)" value={v.vehicleNumber} />
+              <Item label="Incident date" value={v.date} />
+              <Item label="Status" value={complaint.vehicle ? "On record" : v.vehicleNumber ? "Not on record: unverified" : null} />
+            </Group>
             {complaint.vehicle && (
-              <Group title="Vehicle record">
-                <Item label="Bus number" value={complaint.vehicle.number} />
+              <Group title="Vehicle record (registration, not that day's trip)">
                 <Item label="Permit" value={complaint.vehicle.permit} />
-                <Item label="Owner" value={complaint.vehicle.owner} />
-                <Item label="Area" value={complaint.vehicle.area} />
+                <Item label="Registered owner" value={complaint.vehicle.owner} />
+                <Item label="Registered area" value={complaint.vehicle.area} />
               </Group>
+            )}
+            {complaint.duty && (
+              <SelectedBusDetails record={complaint.duty} heading="Historical duty record saved with this complaint" />
             )}
           </div>
         )}
@@ -143,10 +195,21 @@ export function ComplaintDetails({ complaint, options }: { complaint: SavedCompl
         {tab === "History" && (
           <div className="flex flex-col gap-2">
             <p className="m-0 text-[0.88rem] font-semibold">Current status: {label}</p>
-            <p className={muted}>
-              A timeline of status changes, officer corrections and extraction versions is not shown yet. The server stores them (audit log, intake
-              versions, corrections) but has no read endpoint that lets Level 1 see them for one complaint. That endpoint is a backend dependency.
-            </p>
+            {history === null && <p className={muted}>Loading history…</p>}
+            {history === "error" && <p className={muted}>The history could not be loaded.</p>}
+            {Array.isArray(history) && history.length === 0 && <p className={muted}>No events recorded yet.</p>}
+            {Array.isArray(history) && history.length > 0 && (
+              <ol className="m-0 flex list-none flex-col p-0">
+                {history.map((e) => (
+                  <li key={e.id} className="border-t border-[#EEF0F3] py-2 text-[0.86rem] first:border-t-0">
+                    <b>{e.action.replaceAll(".", " · ").replaceAll("_", " ")}</b>
+                    {e.from_status && e.to_status ? ` (${e.from_status} → ${e.to_status})` : ""}
+                    <span className={muted}> · {when(e.occurred_at)} · {e.actor ?? "System"}</span>
+                    {e.reason && <span className="block text-muted">{e.reason}</span>}
+                  </li>
+                ))}
+              </ol>
+            )}
           </div>
         )}
       </Card>

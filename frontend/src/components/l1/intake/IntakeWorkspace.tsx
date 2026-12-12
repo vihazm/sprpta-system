@@ -46,6 +46,15 @@ export function intakeValues(intake: Intake): Partial<ComplaintFields> {
     mobile: text("contact_number"),
     email: text("email"),
     categoryId: typeof d.category_id === "number" ? d.category_id : null,
+    targetId: typeof d.target_type_id === "number" ? d.target_type_id : null,
+    reportedDriver: text("reported_driver_name"),
+    reportedConductor: text("reported_conductor_name"),
+    reportedOwner: text("reported_owner_name"),
+    reportedOrigin: text("origin"),
+    reportedDestination: text("destination"),
+    reportedFare: typeof d.fare_amount === "number" ? String(d.fare_amount) : "",
+    ticketNumber: text("ticket_number"),
+    specialNotes: text("special_notes"),
   };
 }
 
