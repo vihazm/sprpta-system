@@ -31,3 +31,7 @@ build/
 
 # Logs
 *.log
+
+# Database backups
+*.dump
+*.sql.gz
