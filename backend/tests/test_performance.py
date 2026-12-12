@@ -494,6 +494,7 @@ def test_29_the_overview_cards_are_derived_from_the_database(client, db, s):
     assert (o["registered_drivers"], o["registered_conductors"], o["confirmed_violations"]) == (4, 1, 4)
     assert o["personnel_requiring_review"] == 0 and o["pending_attribution"] == 1
     assert o["bands"]["excellent"] == 3 + 1 and o["bands"]["good"] == 1
+    assert [a["name"] for a in o["areas"]] == ["Galle", "Matara"]
     assert o["policy"]["is_demonstration"] is True and {r["code"] for r in o["policy"]["rules"]} >= {"fine", "suspension"}
 
 
