@@ -1,133 +1,145 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { formatToday, greeting } from "@/components/dashboard/dates";
-import { DashboardHero, HeroButton } from "@/components/dashboard/DashboardHero";
-import { Icon } from "@/components/dashboard/icons";
-import type { FormOptions } from "@/components/l1/entry/types";
-import { loadOverview, type Analytics } from "./api";
-import { useDashboard } from "./DashboardData";
-import { ComplaintSources } from "./ComplaintSources";
+import Link from "next/link";
+import { Card, Chip, PillLink, muted } from "@/components/dashboard/ui";
+import { STATUS_TONE, ageText } from "@/components/l1/status";
+import type { ComplaintRow, Analytics } from "./api";
 import { ComplaintAnalytics } from "./ComplaintAnalytics";
-import { ComplaintsByTarget } from "./ComplaintsByTarget";
-import { NeedsAttention } from "./NeedsAttention";
-import { PassedToLevel2 } from "./PassedToLevel2";
-import { PortalQueue } from "./PortalQueue";
-import { QuickEntry } from "./QuickEntry";
-import { QuickLookup } from "./QuickLookup";
-import { ReferenceFinder } from "./ReferenceFinder";
-import { RecentlyForwarded } from "./RecentlyForwarded";
-import { RecommendationForm } from "./RecommendationForm";
-import { TransportSeverity } from "./TransportSeverity";
+import { useDashboard } from "./DashboardData";
 import type { DashboardOverview } from "./types";
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const th = "px-3 py-2 text-left text-[0.69rem] font-bold uppercase tracking-[0.07em] text-muted";
 
-// The lower cards (sources, passed to Level 2, transport and severity, recently forwarded). They are read again
-// whenever the dashboard numbers are, for example after a complaint was forwarded.
-function useOverview(trigger: unknown, initial?: DashboardOverview): DashboardOverview | undefined {
-  const [overview, setOverview] = useState<DashboardOverview | undefined>(initial);
-  const firstShown = useRef(initial !== undefined); // the page came with these already
-  useEffect(() => {
-    if (firstShown.current) {
-      firstShown.current = false;
-      return;
-    }
-    let current = true;
-    void loadOverview().then((result) => {
-      if (current && result.ok) setOverview(result.data);
-    });
-    return () => {
-      current = false;
-    };
-  }, [trigger]);
-  return overview;
+export type DashboardInitial = { overview?: DashboardOverview; analytics?: Analytics; recent?: ComplaintRow[] };
+
+function SummaryCard({ title, value, href, note }: { title: string; value: number | undefined; href: string; note: string }) {
+  return (
+    <Link
+      href={href}
+      className="focus-ring flex flex-col gap-1 rounded-[0.9rem] border border-[#E5E7EB] bg-white p-4 transition-colors hover:border-crimson"
+    >
+      <span className="text-[0.8rem] font-bold text-muted">{title}</span>
+      <span className="font-display text-[2rem] font-extrabold leading-none tabular-nums text-ink">{value ?? "–"}</span>
+      <span className="text-[0.75rem] text-muted">{note}</span>
+    </Link>
+  );
 }
 
-// The Level 1 office staff landing page (UC-L1-12). Every figure and card is live: PostgreSQL aggregates over the
-// signed-in officer's own complaints, and the shared Level 1 queues.
-// `initial` is what the server read while building the page; whatever is missing is read here in the browser.
-export type DashboardInitial = { overview?: DashboardOverview; analytics?: Analytics; options?: FormOptions };
-
+// The Level 1 landing page (UC-L1-12): what is waiting, then what was entered lately. Every figure is read from the
+// backend. The full analytics stay available under "More figures".
 export function DashboardView({ name, initial }: { name: string; initial: DashboardInitial }) {
-  const { data, error, loading, refresh } = useDashboard();
-  const overview = useOverview(data, initial.overview);
-  const now = new Date();
-
-  const waiting = data ? data.queues.drafts + data.queues.incomplete : 0;
-  const open = data ? data.queues.portal + waiting : 0;
-  const hello = greeting(name, now);
-  const title = data ? `${hello} ${open === 1 ? "1 item needs" : `${open} items need`} you today.` : hello;
-  const intro = data
-    ? `${plural(data.queues.portal, "portal submission is", "portal submissions are")} waiting for your check, and ${plural(waiting, "draft or incomplete case is", "drafts and incomplete cases are")} still open.`
-    : error
-      ? "The numbers could not be loaded. Check that the backend is running, then refresh the page."
-      : "Checking what is waiting for you…";
-  const figure = (value: number | undefined) => (value === undefined ? "–" : value);
+  const { data, error, refresh } = useDashboard();
+  const waiting = data?.waiting ?? [];
+  const portal = data?.portal ?? [];
+  const nothing = data !== null && waiting.length === 0 && portal.length === 0;
 
   return (
     <div className="flex flex-col gap-4">
-      <DashboardHero
-        date={formatToday(now)}
-        title={title}
-        intro={intro}
-        actions={
-          <>
-            <HeroButton filled href="/l1/new-complaint">
-              <Icon name="plus" size={14} />
-              Log a new complaint
-            </HeroButton>
-            <HeroButton href="/l1/new-recommendation">Log a recommendation</HeroButton>
-            <ReferenceFinder />
-          </>
-        }
-        summaryTitle="Your day so far"
-        tiles={[
-          { value: figure(data?.day.entered), label: "Entered" },
-          { value: figure(data?.day.forwarded), label: "Forwarded" },
-          { value: figure(data?.day.stillOpen), label: "Still open" },
-        ]}
-        summaryNote={
-          data
-            ? `${data.weekEntered} entered this week · ${data.monthEntered} this month`
-            : error
-              ? "Your figures could not be loaded."
-              : "Loading your figures…"
-        }
-      />
-
-      <div className="grid grid-cols-1 gap-4 min-[1200px]:grid-cols-12">
-        <QuickEntry className="min-[1200px]:col-span-8" options={initial.options} />
-        <div className="flex min-w-0 flex-col gap-4 min-[1200px]:col-span-4">
-          <NeedsAttention summary={data} error={error} onRetry={refresh} />
-          <PortalQueue
-            submissions={data?.portal ?? []}
-            waiting={data?.queues.portal ?? 0}
-            loaded={!loading && data !== null}
-            className="flex-1"
-          />
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="m-0 text-[1.4rem] font-extrabold tracking-[-0.02em] text-ink">Dashboard</h1>
+          <p className="m-0 mt-0.5 text-[0.84rem] text-muted">Welcome, {name}.</p>
         </div>
+        <PillLink primary href="/l1/new-complaint">New Complaint</PillLink>
+      </header>
 
-        <ComplaintsByTarget counts={data?.byTarget} className="min-[1200px]:col-span-12" />
-        <ComplaintAnalytics className="min-[1200px]:col-span-12" initial={initial.analytics} />
+      {error && !data && (
+        <p role="alert" className="m-0 rounded-[0.9rem] bg-red-50 px-4 py-3 text-[0.84rem] font-semibold text-red-800">
+          The numbers could not be loaded. {error}{" "}
+          <button type="button" onClick={refresh} className="focus-ring cursor-pointer font-extrabold underline">Try again</button>
+        </p>
+      )}
 
-        <RecommendationForm className="min-[1200px]:col-span-4" initialMediums={initial.options?.mediums} />
-        <ComplaintSources
-          sources={overview?.sources}
-          busiest={overview?.busiestWeek}
-          className="min-[1200px]:col-span-4"
-        />
-        <QuickLookup className="min-[1200px]:col-span-4" />
-
-        <PassedToLevel2 areas={overview?.areas} className="min-[1200px]:col-span-7" />
-        <TransportSeverity
-          transport={overview?.transport}
-          severity={overview?.severity}
-          className="min-[1200px]:col-span-5"
-        />
-
-        <RecentlyForwarded cases={overview?.forwarded} className="min-[1200px]:col-span-12" />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard title="Draft Complaints" value={data?.queues.drafts} href="/l1/complaints?status=draft&scope=all" note="Started, not yet registered" />
+        <SummaryCard title="Incomplete Cases" value={data?.queues.incomplete} href="/l1/complaints?status=incomplete&scope=all" note="Information missing" />
+        <SummaryCard title="Pending Portal Submissions" value={data?.queues.portal} href="/l1/portal-submissions" note="Waiting for your check" />
+        <SummaryCard title="Forwarded Complaints" value={initial.overview?.forwardedTotal} href="/l1/complaints?status=forwarded" note="Forwarded this month" />
       </div>
+
+      <Card>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="m-0 text-[1rem] font-extrabold text-ink">Needs attention</h2>
+        </div>
+        {nothing && <p className={muted}>Nothing is waiting. Every case has moved on.</p>}
+        {(waiting.length > 0 || portal.length > 0) && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[34rem] border-collapse text-[0.84rem]">
+              <thead>
+                <tr>
+                  <th className={th}>Reference</th>
+                  <th className={th}>Subject</th>
+                  <th className={th}>Status</th>
+                  <th className={th}>Waiting</th>
+                  <th className={th}><span className="sr-only">Action</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {portal.slice(0, 4).map((p) => (
+                  <tr key={`p${p.id}`} className="border-t border-[#EEF0F3]">
+                    <td className="px-3 py-2 text-muted">Portal</td>
+                    <td className="max-w-[22rem] truncate px-3 py-2 font-semibold">{p.title}</td>
+                    <td className="px-3 py-2"><Chip tone="brand">Awaiting your check</Chip></td>
+                    <td className="px-3 py-2 text-muted">{ageText(p.ageMinutes)}</td>
+                    <td className="px-3 py-2 text-right"><PillLink href="/l1/portal-submissions">Review</PillLink></td>
+                  </tr>
+                ))}
+                {waiting.slice(0, 6).map((w) => (
+                  <tr key={`w${w.id}`} className="border-t border-[#EEF0F3]">
+                    <td className="px-3 py-2 font-bold text-crimson-hover">{w.reference ?? "Draft"}</td>
+                    <td className="max-w-[22rem] truncate px-3 py-2 font-semibold">{w.title}</td>
+                    <td className="px-3 py-2"><Chip tone={STATUS_TONE[w.status]}>{w.status}</Chip></td>
+                    <td className="px-3 py-2 text-muted">{ageText(w.ageMinutes)}</td>
+                    <td className="px-3 py-2 text-right"><PillLink href={`/l1/new-complaint?id=${w.id}`}>Continue</PillLink></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="m-0 text-[1rem] font-extrabold text-ink">Recent complaints</h2>
+          <Link href="/l1/complaints" className="focus-ring text-[0.8rem] font-bold text-crimson-hover hover:underline">View All Complaints</Link>
+        </div>
+        {(initial.recent ?? []).length === 0 ? (
+          <p className={muted}>You have not entered any complaints yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[34rem] border-collapse text-[0.84rem]">
+              <thead>
+                <tr>
+                  <th className={th}>Reference</th>
+                  <th className={th}>Subject</th>
+                  <th className={th}>Received</th>
+                  <th className={th}>Status</th>
+                  <th className={th}><span className="sr-only">Action</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {(initial.recent ?? []).map((c) => (
+                  <tr key={c.id} className="border-t border-[#EEF0F3]">
+                    <td className="px-3 py-2 font-bold text-crimson-hover">{c.reference ?? "Draft"}</td>
+                    <td className="max-w-[22rem] truncate px-3 py-2 font-semibold">{c.subject ?? "No subject"}</td>
+                    <td className="px-3 py-2 text-muted">{c.date ?? "–"}</td>
+                    <td className="px-3 py-2"><Chip tone={STATUS_TONE[c.status] ?? "info"}>{c.status}</Chip></td>
+                    <td className="px-3 py-2 text-right"><PillLink href={`/l1/complaints/${c.id}`}>View Details</PillLink></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <details className="rounded-[0.9rem] border border-[#E5E7EB] bg-white p-4">
+        <summary className="cursor-pointer text-[0.88rem] font-extrabold text-ink">More figures</summary>
+        <div className="mt-3">
+          <ComplaintAnalytics initial={initial.analytics} />
+        </div>
+      </details>
     </div>
   );
 }
