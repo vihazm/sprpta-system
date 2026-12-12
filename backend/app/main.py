@@ -13,7 +13,6 @@ from app.api.routes import (
     l1_analysis,
     l1_bus_lookup,
     l1_complaints,
-    l1_daily_records,
     l1_dashboard,
     l1_intake,
     l1_recommendations,
@@ -50,7 +49,6 @@ app.include_router(admin_users.router)
 app.include_router(admin_duty_records.router)
 app.include_router(l1_bus_lookup.router)
 app.include_router(l1_dashboard.router)
-app.include_router(l1_daily_records.router)
 app.include_router(l1_analysis.router)
 app.include_router(l1_intake.router)
 app.include_router(l1_complaints.router)
