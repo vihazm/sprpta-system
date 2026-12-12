@@ -23,6 +23,7 @@ from app.api.routes import (
     l1_complaints,
     l1_daily_records,
     l1_dashboard,
+    l1_performance,
     l1_recommendations,
     l2_cases,
     l2_dashboard,
@@ -80,6 +81,7 @@ app.include_router(admin_settings.router)
 app.include_router(admin_usage_logs.router)
 app.include_router(l1_bus_lookup.router)
 app.include_router(l1_dashboard.router)
+app.include_router(l1_performance.router)
 app.include_router(l1_daily_records.router)
 app.include_router(l1_complaints.router)
 app.include_router(l1_recommendations.router)
