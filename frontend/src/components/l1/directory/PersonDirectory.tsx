@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { inputClass } from "@/components/dashboard/controls";
 import { Note } from "@/components/dashboard/Note";
 import { Card, PillButton, muted } from "@/components/dashboard/ui";
+import Link from "next/link";
+import { loadScores } from "@/components/l1/performance/api";
+import { PerformanceBandBadge } from "@/components/l1/performance/PerformanceBandBadge";
+import type { LeaderboardRow } from "@/components/l1/performance/types";
 import { loadDirectory, type DirectoryKind, type DirectoryPage } from "./api";
 
 const th = "px-3 py-2 text-left text-[0.69rem] font-bold uppercase tracking-[0.07em] text-muted";
@@ -17,6 +21,7 @@ export function PersonDirectory({ kind }: { kind: DirectoryKind }) {
   const [data, setData] = useState<DirectoryPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  const [scores, setScores] = useState<Record<number, LeaderboardRow>>({});
 
   useEffect(() => {
     let current = true;
@@ -27,6 +32,10 @@ export function PersonDirectory({ kind }: { kind: DirectoryKind }) {
           if (r.ok) {
             setData(r.data);
             setError(null);
+            // The scores come from the performance API; a failure there only leaves the score column empty.
+            void loadScores(kind, r.data.items.map((p) => p.id)).then((s) => {
+              if (current && s.ok) setScores(Object.fromEntries(s.data.map((row) => [row.personId, row])));
+            });
           } else setError(r.message);
         });
       },
@@ -67,17 +76,19 @@ export function PersonDirectory({ kind }: { kind: DirectoryKind }) {
       )}
       {data && data.items.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[28rem] border-collapse text-[0.84rem]">
+          <table className="w-full min-w-[40rem] border-collapse text-[0.84rem]">
             <thead>
               <tr>
                 <th className={th}>Name</th>
                 <th className={th}>Mobile</th>
+                <th className={th}>Score</th>
+                <th className={th}>Level</th>
                 <th className={th}><span className="sr-only">Details</span></th>
               </tr>
             </thead>
             <tbody>
               {data.items.map((p) => (
-                <FragmentRows key={p.id} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} person={p} label={label} />
+                <FragmentRows key={p.id} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} person={p} label={label} score={scores[p.id]} />
               ))}
             </tbody>
           </table>
@@ -101,18 +112,27 @@ function FragmentRows({
   open,
   onToggle,
   label,
+  score,
 }: {
   person: { id: number; name: string; phone: string | null };
   open: boolean;
   onToggle: () => void;
   label: string;
+  score?: LeaderboardRow;
 }) {
   return (
     <>
       <tr className="border-t border-[#EEF0F3]">
         <td className="px-3 py-2 font-semibold text-ink">{person.name}</td>
         <td className="px-3 py-2">{person.phone ?? "Not recorded"}</td>
+        <td className="px-3 py-2 font-extrabold tabular-nums">{score ? <>{score.score} <span className="font-semibold text-muted">/ 100</span></> : <span className="text-muted">Not available</span>}</td>
+        <td className="px-3 py-2">{score ? <PerformanceBandBadge band={score.band} /> : null}</td>
         <td className="px-3 py-2 text-right">
+          {score && (
+            <Link href={`/l1/leaderboard/${person.id}`} className="focus-ring mr-3 text-[0.78rem] font-bold text-crimson-hover hover:underline">
+              View Performance
+            </Link>
+          )}
           <button type="button" aria-expanded={open} onClick={onToggle} className="focus-ring cursor-pointer text-[0.78rem] font-bold text-crimson-hover hover:underline">
             {open ? "Hide details" : "View details"}
           </button>
@@ -120,7 +140,7 @@ function FragmentRows({
       </tr>
       {open && (
         <tr className="bg-[#FCECEF]/50">
-          <td colSpan={3} className="px-3 py-3 text-[0.82rem]">
+          <td colSpan={5} className="px-3 py-3 text-[0.82rem]">
             <dl className="m-0 grid gap-x-8 gap-y-1 sm:grid-cols-2">
               <div><dt className={muted}>Name</dt><dd className="m-0 font-semibold">{person.name}</dd></div>
               <div><dt className={muted}>Role</dt><dd className="m-0 font-semibold capitalize">{label}</dd></div>

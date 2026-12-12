@@ -9,14 +9,14 @@ import { Reveal } from "@/components/portal/Reveal";
 export const metadata: Metadata = { title: "Performance Leaderboard | SPRPTA" };
 
 // The cards and the first page of the drivers' list are read together while the page is built.
-async function Leaderboard({ role }: { role: "driver" | "conductor" }) {
+async function Leaderboard({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
+  const role = (await searchParams).role === "conductor" ? "conductor" : "driver";
   const [overview, first] = await Promise.all([loadOverview(), loadLeaderboard({ ...DEFAULT_QUERY, role })]);
   if (!overview.ok && !first.ok) return <Note tone="alert">{overview.message}</Note>;
   return <PerformanceLeaderboardPage role={role} overview={overview.ok ? overview.data : undefined} initial={first.ok ? first.data : undefined} />;
 }
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
-  const role = (await searchParams).role === "conductor" ? "conductor" : "driver";
+export default function Page({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
   return (
     <div className="flex flex-col gap-4">
       <header className="rounded-[1.6rem] bg-white px-[2rem] py-[1.6rem] shadow-[0_1px_2px_rgba(60,20,30,0.05),0_24px_48px_-30px_rgba(110,8,30,0.28),0_0_0_1px_rgba(60,20,30,0.04)]">
@@ -25,7 +25,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       </header>
       <Suspense fallback={<CasesSkeleton />}>
         <Reveal>
-          <Leaderboard role={role} />
+          <Leaderboard searchParams={searchParams} />
         </Reveal>
       </Suspense>
     </div>

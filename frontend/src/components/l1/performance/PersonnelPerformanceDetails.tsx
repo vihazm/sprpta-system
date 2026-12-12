@@ -8,7 +8,6 @@ import { ROLE_LABEL, complaintHref, day, when } from "./format";
 import { PerformanceBandBadge } from "./PerformanceBandBadge";
 import { PerformanceEventTimeline } from "./PerformanceEventTimeline";
 import { PerformanceHistoryChart } from "./PerformanceHistoryChart";
-import { PerformancePolicyExplanation } from "./PerformancePolicyExplanation";
 import { PerformanceScoreBar } from "./PerformanceScoreBar";
 import type { PersonPerformance } from "./types";
 import { usePaged } from "./usePaged";
@@ -152,7 +151,6 @@ export function PersonnelPerformanceDetails({ person: p, embedded = false }: { p
         )}
       </Card>
 
-      <PerformancePolicyExplanation policy={p.policy} />
     </div>
   );
 }

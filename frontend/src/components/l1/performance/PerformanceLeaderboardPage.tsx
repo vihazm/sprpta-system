@@ -6,7 +6,6 @@ import { DEFAULT_QUERY } from "./api";
 import { periodRange } from "./format";
 import { NO_FILTERS, PerformanceFilters, type FilterState } from "./PerformanceFilters";
 import { PerformanceOverviewCards } from "./PerformanceOverviewCards";
-import { PerformancePolicyExplanation } from "./PerformancePolicyExplanation";
 import { PerformanceTable } from "./PerformanceTable";
 import type { LeaderboardPage, LeaderboardQuery, PerformanceOverview, PerformanceRole } from "./types";
 import { useLeaderboard } from "./useLeaderboard";
@@ -106,7 +105,6 @@ export function PerformanceLeaderboardPage({ overview, initial, role: startRole 
         </div>
       </Card>
 
-      <PerformancePolicyExplanation policy={overview?.policy} />
     </div>
   );
 }

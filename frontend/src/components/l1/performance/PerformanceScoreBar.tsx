@@ -2,7 +2,7 @@ import { BAND_LABEL, BAND_STYLE } from "./format";
 import type { PerformanceBand } from "./types";
 
 // "92 / 100" with a bar and the level in words. The bar is a figure, not a progress target.
-export function PerformanceScoreBar({ score, band, compact = false, showValue = true }: { score: number; band: PerformanceBand; compact?: boolean; showValue?: boolean }) {
+export function PerformanceScoreBar({ score, band, compact = false, showValue = true, showLevel = true }: { score: number; band: PerformanceBand; compact?: boolean; showValue?: boolean; showLevel?: boolean }) {
   return (
     <div className={`flex flex-col gap-1 ${compact ? "min-w-[7rem]" : "min-w-[9rem]"}`}>
       {showValue && (
@@ -20,7 +20,7 @@ export function PerformanceScoreBar({ score, band, compact = false, showValue = 
       >
         <div className={`h-full rounded-full ${BAND_STYLE[band].bar}`} style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />
       </div>
-      <p className="m-0 text-[0.69rem] font-bold text-muted">{BAND_LABEL[band]}</p>
+      {showLevel && <p className="m-0 text-[0.69rem] font-bold text-muted">{BAND_LABEL[band]}</p>}
     </div>
   );
 }

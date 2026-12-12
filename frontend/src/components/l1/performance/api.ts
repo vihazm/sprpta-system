@@ -9,6 +9,7 @@ import type {
   PerformancePolicy,
   PersonComplaintPage,
   PersonPerformance,
+  PerformanceRole,
 } from "./types";
 
 // The calls behind the Performance Leaderboard. Everything is a read: the score only ever follows from approved
@@ -22,7 +23,7 @@ function map<A, B>(result: ApiResult<A>, convert: (data: A) => B): ApiResult<B> 
 
 type RowIn = {
   person_id: number; rank: number; name: string; registration_id: string | null; role: LeaderboardRow["role"];
-  area: string | null; received_complaints: number; confirmed_violations: number; score: number;
+  area: string | null; received_complaints: number; confirmed_violations: number; points_deducted: number; score: number;
   band: LeaderboardRow["band"]; band_label: string; limited_history: boolean;
 };
 type PolicyIn = {
@@ -33,7 +34,7 @@ type PolicyIn = {
 
 const row = (r: RowIn): LeaderboardRow => ({
   personId: r.person_id, rank: r.rank, name: r.name, registrationId: r.registration_id, role: r.role, area: r.area,
-  receivedComplaints: r.received_complaints, confirmedViolations: r.confirmed_violations, score: r.score,
+  receivedComplaints: r.received_complaints, confirmedViolations: r.confirmed_violations, pointsDeducted: r.points_deducted, score: r.score,
   band: r.band, bandLabel: r.band_label, limitedHistory: r.limited_history,
 });
 const policy = (p: PolicyIn): PerformancePolicy => ({
@@ -78,6 +79,15 @@ export async function loadLeaderboard(query: LeaderboardQuery): Promise<ApiResul
   return map(result, (b) => ({
     items: b.items.map(row), total: b.total, page: b.page, pageSize: b.page_size, policyVersion: b.policy_version, periodStart: b.period_start,
   }));
+}
+
+// The scores of the people one directory page shows. The ranks are worked out on the server over everyone, so a
+// short list still carries the true score and level.
+export async function loadScores(role: PerformanceRole, ids: number[]): Promise<ApiResult<LeaderboardRow[]>> {
+  if (ids.length === 0) return { ok: true, data: [] };
+  const params = new URLSearchParams({ role, person_ids: ids.join(","), page: "1", page_size: String(ids.length) });
+  const result = await api<{ items: RowIn[] }>(`${BASE}/leaderboard?${params}`);
+  return map(result, (b) => b.items.map(row));
 }
 
 export async function loadPerson(id: number): Promise<ApiResult<PersonPerformance>> {

@@ -26,6 +26,7 @@ export type LeaderboardRow = {
   area: string | null;
   receivedComplaints: number;
   confirmedViolations: number;
+  pointsDeducted: number;
   score: number;
   band: PerformanceBand;
   bandLabel: string;

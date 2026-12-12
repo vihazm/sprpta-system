@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/dashboard/icons";
 import { PillButton, muted } from "@/components/dashboard/ui";
 import { Skeleton } from "@/components/portal/Skeleton";
+import { PerformanceBandBadge } from "./PerformanceBandBadge";
 import { PerformanceScoreBar } from "./PerformanceScoreBar";
 import type { LeaderboardPage } from "./types";
 
@@ -36,7 +37,7 @@ export function PerformanceTable({
         </div>
       )}
       <div className={`overflow-x-auto transition-opacity ${loading && data ? "opacity-60" : ""}`} aria-busy={loading}>
-        <table className="w-full min-w-[52rem] border-separate border-spacing-y-1 text-[0.81rem]">
+        <table className="w-full min-w-[62rem] border-separate border-spacing-y-1 text-[0.81rem]">
           <thead>
             <tr>
               <th className={th}>Rank</th>
@@ -44,7 +45,9 @@ export function PerformanceTable({
               <th className={th}>Registration ID</th>
               <th className={th}>Received Complaints</th>
               <th className={th}>Confirmed Violations</th>
+              <th className={th}>Points Deducted</th>
               <th className={th}>Performance Score</th>
+              <th className={th}>Performance Level</th>
               <th className={th}><span className="sr-only">Details</span></th>
             </tr>
           </thead>
@@ -53,7 +56,7 @@ export function PerformanceTable({
               !error &&
               Array.from({ length: 6 }, (_, i) => (
                 <tr key={i}>
-                  <td colSpan={7}><Skeleton className="h-12 w-full !rounded-[1rem]" /></td>
+                  <td colSpan={9}><Skeleton className="h-12 w-full !rounded-[1rem]" /></td>
                 </tr>
               ))}
             {data?.items.map((r) => (
@@ -69,7 +72,9 @@ export function PerformanceTable({
                 <td className="tabular-nums">{r.registrationId ?? "–"}</td>
                 <td className="tabular-nums">{r.receivedComplaints}</td>
                 <td className="tabular-nums">{r.confirmedViolations}</td>
-                <td><PerformanceScoreBar score={r.score} band={r.band} compact /></td>
+                <td className="tabular-nums">{r.pointsDeducted > 0 ? `−${r.pointsDeducted}` : "0"}</td>
+                <td><PerformanceScoreBar score={r.score} band={r.band} compact showLevel={false} /></td>
+                <td><PerformanceBandBadge band={r.band} /></td>
                 <td className="text-right">
                   <Link href={`/l1/leaderboard/${r.personId}`} className="focus-ring whitespace-nowrap font-extrabold text-[#A50922] hover:text-[#790017] hover:underline">
                     View Details
