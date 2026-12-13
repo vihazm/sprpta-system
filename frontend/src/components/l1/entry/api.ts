@@ -1,5 +1,6 @@
 import { api, type ApiResult } from "@/lib/api-client";
 import type {
+  FieldCheck,
   BusHistory,
   HistoryPeriod,
   RouteChoice,
@@ -462,6 +463,31 @@ type ApiHistory = {
   risk: { level: "low" | "moderate" | "high"; basis: string[]; note: string } | null;
   people: { person_id: number; name: string; role: string; score: number; confirmed_complaints: number }[];
 };
+
+/** A status for each field of the form as it stands now; the server decides, the form only shows it. */
+export async function verifyFields(v: ComplaintFields, suggested: { category: boolean; priority: boolean }) {
+  return api<Record<string, FieldCheck>>(`${COMPLAINTS}/verify-fields`, {
+    method: "POST",
+    body: {
+      anonymous: v.anonymous,
+      name: blankToNull(v.name),
+      mobile: blankToNull(v.mobile),
+      email: blankToNull(v.email),
+      vehicle_number: blankToNull(v.vehicleNumber),
+      incident_date: blankToNull(v.date),
+      incident_location: blankToNull(v.incidentLocation),
+      route_stand_id: v.routeId,
+      area_id: v.areaId,
+      category_id: v.categoryId,
+      severity_id: v.severityId,
+      description: blankToNull(v.description),
+      driver_name: blankToNull(v.reportedDriver),
+      conductor_name: blankToNull(v.reportedConductor),
+      category_suggested: suggested.category,
+      priority_suggested: suggested.priority,
+    },
+  });
+}
 
 /** The complaint history and risk overview of a bus for one period. */
 export async function loadBusHistory(number: string, period: HistoryPeriod) {

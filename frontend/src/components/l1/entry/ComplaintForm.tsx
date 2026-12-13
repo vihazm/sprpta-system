@@ -21,6 +21,7 @@ import {
   loadDuplicates,
   loadOptions,
   lookupRoute,
+  verifyFields,
   lookupVehicle,
   rejectComplaint,
   removeAttachment,
@@ -32,6 +33,7 @@ import { BusHistoryPanel } from "./BusHistoryPanel";
 import { ClassificationSuggestion } from "./ClassificationSuggestion";
 import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
+import { FieldVerificationPanel } from "./FieldVerificationPanel";
 import { RejectPanel } from "./RejectPanel";
 import { SelectedBusDetails } from "./SelectedBusDetails";
 import type {
@@ -39,6 +41,7 @@ import type {
   ComplaintFields,
   DuplicateCandidate,
   DuplicateChoice,
+  FieldCheck,
   FormOptions,
   RouteResolution,
   SavedComplaint,
@@ -187,6 +190,8 @@ export function ComplaintForm({
   // What the records say about this bus's route and district. `key` says which number, date and route it answers,
   // so an answer for an older entry is never taken for the current one.
   const [route, setRoute] = useState<{ key: string; data: RouteResolution | null; failed: boolean } | null>(null);
+  // The status of each field, worked out by the server from the records; only the newest answer is kept.
+  const [checked, setChecked] = useState<{ key: string; checks: Record<string, FieldCheck> | null; failed: boolean } | null>(null);
   const [transport, setTransport] = useState("Bus");
   const [record, setRecord] = useState<BusRecord | null>(null); // the verified daily record of the selected bus
   const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
@@ -363,6 +368,30 @@ export function ComplaintForm({
   const checkingRoute = readyToCheck && resolution === null;
   const verified = resolution?.data ?? null;
   const wrongDistrict = verified?.areaId != null && values.areaId !== null && values.areaId !== verified.areaId;
+
+  const suggestedCategory = intake?.extracted_data.category_id ?? null;
+  const suggestedPriority = intake?.extracted_data.severity_id ?? null;
+  const checkKey = JSON.stringify([values, suggestedCategory, suggestedPriority]);
+  const checkKeyNow = useRef(checkKey);
+  checkKeyNow.current = checkKey;
+  const anythingEntered = values.vehicleNumber.trim() !== "" || values.description.trim() !== "" || values.name.trim() !== "";
+  useEffect(() => {
+    if (!anythingEntered) return;
+    const asked = checkKey;
+    const timer = setTimeout(async () => {
+      const result = await verifyFields(values, {
+        category: suggestedCategory !== null && suggestedCategory === values.categoryId,
+        priority: suggestedPriority !== null && suggestedPriority === values.severityId,
+      });
+      if (asked !== checkKeyNow.current) return; // the form changed meanwhile
+      setChecked({ key: asked, checks: result.ok ? result.data : null, failed: !result.ok });
+    }, 700);
+    return () => clearTimeout(timer);
+    // The key stands for every value the check reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkKey, anythingEntered]);
+  const verification = anythingEntered && checked?.key === checkKey ? checked : null;
+  const hasInvalidField = Object.values(verification?.checks ?? {}).some((c) => c.status === "invalid");
 
   // A number that came from the analysis is never typed in the box, so it is looked up here, shortly after it
   // appears, instead of waiting for the box to lose focus.
@@ -1165,6 +1194,13 @@ export function ComplaintForm({
     <>
       <Step>{titles.review}</Step>
       <DuplicatePanel candidates={candidates} onChoose={chooseDuplicate} />
+      {anythingEntered && (
+        <FieldVerificationPanel
+          checks={verification?.checks ?? null}
+          checking={verification === null}
+          failed={verification?.failed ?? false}
+        />
+      )}
 
       <p className={muted}>
         {status} · {done} of {REQUIRED_FIELDS} required fields done
@@ -1190,7 +1226,7 @@ export function ComplaintForm({
           Saving a draft or as incomplete never forwards the complaint. A reference number is issued when you forward.
           A registration message with the reference number goes to the complainant if a contact is on record.
         </p>
-        <PillButton primary className="!h-11 !px-6" disabled={busy || wrongDistrict || checkingRoute} onClick={forward}>
+        <PillButton primary className="!h-11 !px-6" disabled={busy || wrongDistrict || checkingRoute || hasInvalidField} onClick={forward}>
           Forward to {vehicle ? `${vehicle.area} ` : ""}area officer
           <Icon name="send" />
         </PillButton>

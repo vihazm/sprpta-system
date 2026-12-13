@@ -189,6 +189,33 @@ class BusHistory(BaseModel):
     people: list[BusPerson] = []
 
 
+class FieldCheck(BaseModel):
+    status: Literal["verified", "extracted", "review", "invalid", "missing"]  # green, blue, yellow, red, gray
+    label: str
+    message: str
+
+
+class FieldCheckBody(BaseModel):
+    """The form's current values; the server answers with a status for each field (no confidence numbers)."""
+
+    anonymous: bool = False
+    name: Text | None = Field(default=None, max_length=200)
+    mobile: Text | None = Field(default=None, max_length=40)
+    email: Text | None = Field(default=None, max_length=200)
+    vehicle_number: Text | None = Field(default=None, max_length=30)
+    incident_date: Text | None = Field(default=None, max_length=20)
+    incident_location: Text | None = Field(default=None, max_length=300)
+    route_stand_id: Id | None = None
+    area_id: Id | None = None
+    category_id: Id | None = None
+    severity_id: Id | None = None
+    description: Text | None = Field(default=None, max_length=6000)
+    driver_name: Text | None = Field(default=None, max_length=200)
+    conductor_name: Text | None = Field(default=None, max_length=200)
+    category_suggested: bool = False
+    priority_suggested: bool = False
+
+
 class PersonLookup(BaseModel):
     id: int
     full_name: str

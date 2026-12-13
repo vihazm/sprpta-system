@@ -13,6 +13,8 @@ from app.schemas.admin_users import MAX_ID, NoNul
 from app.schemas.l1_dashboard import ComplaintPage, ListFilter, ReferenceHit, Scope, TargetFilter
 from app.schemas.l1_complaints import (
     BusHistory,
+    FieldCheck,
+    FieldCheckBody,
     RouteResolution,
     AttachmentOut,
     CategoryOption,
@@ -33,6 +35,7 @@ from app.services import complaint_list_service as lists
 from app.schemas.l1_review import ForwardCheck, HistoryPage
 from app.services import complaint_history_service as history
 from app.services import bus_history_service
+from app.services import field_verification_service as field_verification
 from app.services import complaint_lookup_service as lookup
 from app.services import route_resolution_service as route_resolution
 from app.services.auth_service import Principal
@@ -92,6 +95,12 @@ def bus_history(
 ):
     """Complaint counts, repeat indicators and a risk overview for a bus (read-only; confirmed violations are kept apart)."""
     return bus_history_service.history(db, number, period)
+
+
+@router.post("/verify-fields", response_model=dict[str, FieldCheck])
+def verify_fields(body: FieldCheckBody, db: Session = Depends(get_db)):
+    """A status for each field from the registered records and the validation rules. Reads only; nothing is saved."""
+    return field_verification.verify(db, body.model_dump())
 
 
 @router.get("/lookup/permit", response_model=VehicleLookup)

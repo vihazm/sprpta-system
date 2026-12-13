@@ -165,6 +165,13 @@ export type RecommendationFields = {
   personId: number | null;
 };
 
+// The status of one field, from the records and the validation rules (green, blue, yellow, red, gray).
+export type FieldCheck = {
+  status: "verified" | "extracted" | "review" | "invalid" | "missing";
+  label: string;
+  message: string;
+};
+
 // A bus's complaint history and risk overview (Level 1 registration page).
 export type HistoryPeriod = "7d" | "30d" | "90d" | "12m" | "all";
 export type BusHistory = {

@@ -162,3 +162,13 @@ apart from complaints that are not confirmed, the most reported category, the la
   person. Registering a complaint deducts nothing; points come only from the Level 2 outcome (unchanged, with its existing
   duplicate-deduction protection).
 - No complainant details are returned.
+
+## AI confidence and smart field validation (phase 4)
+
+`POST /api/l1/complaints/verify-fields` (Level 1, read-only, saves nothing) returns a status and a reason for each field
+of the form as it stands: **verified** (green, matches the registered records: bus, route, district, official category or
+priority chosen by the officer), **extracted** (blue, valid but nothing confirms it), **review** (yellow, uncertain,
+suggested, or a name that matches a registered person), **invalid** (red: bad mobile or email, future date, wrong
+district), **missing** (gray). There are **no confidence percentages**: nothing here is calibrated, so none is invented.
+Bus, route and district come only from the records. A name alone never links a driver or conductor. The panel disables
+Forward while a field is red; the server's own forward checks still apply.
