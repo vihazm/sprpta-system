@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 CORRECTABLE = (
+    "severity_id",
     "subject",
     "description",
     "bus_number",

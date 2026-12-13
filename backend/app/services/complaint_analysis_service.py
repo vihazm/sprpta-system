@@ -66,7 +66,7 @@ _LOCATION = re.compile(r"\b(?:near|at|from|in)\s+((?:[A-Z][a-z]+)(?:\s+[A-Z][a-z
 _HINTS: dict[str, list[str]] = {
     "overcharg": ["overcharg", "fare", "ticket", "change", "extra money", "charged", "ගාස්තු", "கட்டணம்"],
     "behaviour": ["rude", "shout", "abus", "behav", "insult", "harass", "misbehav", "අසභ්‍ය", "கடுமையாக"],
-    "reckless": ["speed", "reckless", "overtak", "dangerous", "accident", "brake", "වේගය", "வேகம்"],
+    "reckless": ["speed", "reckless", "overtak", "overtook", "very fast", "driving fast", "blind curve", "dangerous", "accident", "brake", "වේගය", "வேகம்"],
     "timetable": ["late", "delay", "timetable", "did not come", "never came", "cancel", "skipped", "route"],
 }
 

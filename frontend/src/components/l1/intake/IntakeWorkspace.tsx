@@ -46,6 +46,7 @@ export function intakeValues(intake: Intake): Partial<ComplaintFields> {
     mobile: text("contact_number"),
     email: text("email"),
     categoryId: typeof d.category_id === "number" ? d.category_id : null,
+    severityId: typeof d.severity_id === "number" ? d.severity_id : null,
     targetId: typeof d.target_type_id === "number" ? d.target_type_id : null,
     reportedDriver: text("reported_driver_name"),
     reportedConductor: text("reported_conductor_name"),

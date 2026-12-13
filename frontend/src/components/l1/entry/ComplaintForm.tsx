@@ -28,6 +28,7 @@ import {
   uploadAttachment,
 } from "./api";
 import { AdditionalDetails } from "./AdditionalDetails";
+import { ClassificationSuggestion } from "./ClassificationSuggestion";
 import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
 import { RejectPanel } from "./RejectPanel";
@@ -82,6 +83,7 @@ const FEEDBACK_FIELD: Record<string, string> = {
   email: "email",
   name: "complainant_name",
   categoryId: "category_id",
+  severityId: "severity_id",
   incidentLocation: "incident_location",
   targetId: "target_type_id",
 };
@@ -1078,7 +1080,14 @@ export function ComplaintForm({
           />
         </Field>
       </div>
-      <Field label="Severity *">
+      <ClassificationSuggestion
+        intake={intake}
+        severityId={values.severityId}
+        categoryId={values.categoryId}
+        severityName={severity}
+        categoryName={options.categories.find((c) => c.id === values.categoryId)?.name ?? ""}
+      />
+      <Field label="Priority (severity) *">
         <ChoiceGroup
           label="Severity"
           choices={options.severities.map((s) => ({ value: s.name, dot: severityFor(s.name) }))}

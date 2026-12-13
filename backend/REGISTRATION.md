@@ -133,3 +133,17 @@ every card says which was used. Another complaint about the same bus on another 
 - No pgvector and no stored embeddings: a bus has few recent complaints, so vectors are compared in Python. A table of stored
   vectors is only worth adding once pgvector is installed and the volume needs it.
 - The dashboard's "possible duplicates" filter now also requires incidents within three days of each other.
+
+## Suggested priority and category (phase 2)
+
+`app/services/complaint_classification_service.py` suggests a priority from configurable rules over the complaint text and its
+category. The priority is the existing **severity** (Critical, High, Medium, Low), which already sets the time targets, so no
+second scale or duplicate category list exists. Rules are the `priority_rules` setting in `system_settings` (defaults are
+proposals, not SPRPTA policy; Sinhala and Tamil keywords are a short starting list no native speaker has reviewed). The first
+matching level from Critical down wins; nothing is suggested when no rule matches.
+
+- The reading now carries `severity_suggestion`, `severity_id`, `priority_explanation`, `priority_basis`, `safety_warning`
+  and `category_explanation`. The category itself still comes from the existing reader (and the language model when enabled).
+- The form fills the priority and category, shows the colours (Critical red, High orange, Medium yellow, Low green), the
+  explanation and whether the officer kept or changed it. A Critical suggestion shows a safety banner; it starts no discipline.
+- A change of priority is recorded as a correction on the reading (`severity_id`), like other fields.

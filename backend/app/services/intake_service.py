@@ -22,12 +22,14 @@ from app.models import (
     ComplaintAiExtraction,
     ComplaintAiFeedback,
     ComplaintCategory,
+    Severity,
     ComplaintIntake,
     ComplaintMedium,
     ComplaintTargetType,
 )
 from app.schemas.l1_intake import CorrectionOut, FeedbackBody, IntakeOut
 from app.services import audit_service, llm_extractor
+from app.services import complaint_classification_service as classification
 from app.services import route_resolution_service as route_resolution
 from app.services import complaint_analysis_service as reader
 from app.services.auth_service import Principal
@@ -185,7 +187,12 @@ def run_pipeline(
         "fare_amount": _fare(e.fare),
         "category_id": base.category.category_id if base.category else None,
         "category_name": base.category.value if base.category else None,
-        "severity_suggestion": None,  # no sound basis to suggest one yet; the officer decides
+        "severity_suggestion": None,  # filled below from the configurable rules; the officer always decides
+        "severity_id": None,
+        "priority_explanation": None,
+        "priority_basis": None,
+        "safety_warning": False,
+        "category_explanation": None,
         "complaint_against": None,
         "reported_driver_name": None,
         "reported_conductor_name": None,
@@ -239,6 +246,17 @@ def run_pipeline(
 
     _resolve_target(db, data)
     _verify_route(db, data, warnings)
+    suggested = classification.suggest_priority(db, f"{data.get('subject') or ''} {base.text}", data.get("category_name"))
+    if suggested:
+        data["severity_suggestion"], data["severity_id"] = suggested["priority"], suggested["severity_id"]
+        data["priority_explanation"], data["priority_basis"], data["safety_warning"] = (
+            suggested["explanation"], ", ".join(suggested["basis"]), suggested["safety_warning"],
+        )
+    if data.get("category_name"):
+        basis = base.category.basis if base.category and base.category.value == data["category_name"] else []
+        data["category_explanation"] = (
+            f"Suggested {data['category_name']}" + (f" because the text mentions: {', '.join(basis)}." if basis else " by the language model.")
+        )
     data["special_notes"] = _special_notes(data)
     required = ["bus_number", "incident_date", "incident_time", "category_id", "complainant_name"]
     missing = [f for f in required if data[f] is None]
@@ -439,6 +457,9 @@ def _check_value(db: Session, field: str, value: str | None) -> None:
             raise ComplaintError(422, "bad_value", "The incident date must be yyyy-mm-dd.") from None
     elif field == "incident_time" and not _TIME.match(value):
         raise ComplaintError(422, "bad_value", "The incident time must be HH:MM.")
+    elif field == "severity_id":
+        if not value.isdigit() or db.scalar(select(Severity.id).where(Severity.id == int(value))) is None:
+            raise ComplaintError(422, "bad_severity", "That is not one of the priority levels.")
     elif field == "category_id":
         if not value.isdigit() or db.scalar(select(ComplaintCategory.id).where(ComplaintCategory.id == int(value), ComplaintCategory.is_active)) is None:
             raise ComplaintError(422, "bad_category", "That is not an official complaint category.")
