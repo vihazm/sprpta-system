@@ -39,6 +39,7 @@ from app.models.performance import (
 from app.models.rating import RatingAppeal, RatingSnapshot
 from app.models.recommendation import Recommendation
 from app.models.synthetic import BusNonOperation, RouteAuthorization, SyntheticBatch, SyntheticComplaintEvent
+from app.models.notification import NotificationRead
 from app.models.system_setting import SystemSetting
 from app.models.usage_log import UsageLog
 from app.models.user import User
@@ -85,6 +86,7 @@ __all__ = [
     "SolutionDocument",
     "SyntheticBatch",
     "SyntheticComplaintEvent",
+    "NotificationRead",
     "SystemSetting",
     "TripDuty",
     "UsageLog",

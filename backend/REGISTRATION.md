@@ -180,3 +180,15 @@ registered, forwarded, under investigation, escalated if it was, decision, actio
 reason) with the time recorded on the complaint, plus its audit events in plain words. A stage that has not happened has no
 time and is shown as "not yet"; nothing is estimated. While a complaint is incomplete the page says the time clock is
 paused. It replaces the History tab's raw list on the complaint details page. Level 2 reasoning is not part of it.
+
+## Deadline alerts and notification centre (phase 6)
+
+`GET /api/l1/notifications`, `POST /api/l1/notifications/read` (`{keys}`) and `POST /api/l1/notifications/read-all` (Level 1
+only). The alerts are **worked out from the complaints every time**, so one situation can never be notified twice; each has a
+stable key (`kind:complaint id`). Only the read marker is stored, in the new table `notification_reads` (migration 0016, additive
+and reversible; run `alembic upgrade head`). Alerts: a portal submission waiting for the Level 1 check (due soon, then overdue),
+an incomplete case waiting for details, a stale draft, and a case this officer entered that has passed its Level 2 or 3 time
+target (the same due-date rule as the Level 2 board). Deadlines are the `l1_alert_rules` setting
+(`portal_soon_hours` 18, `portal_due_hours` 24, `incomplete_after_days` 7, `draft_after_days` 3, `forwarded_overdue`): proposals,
+not SPRPTA policy. The bell in the side panel shows the unread count, the 50 most urgent alerts (overdue first), a link to each
+complaint, mark as read and mark all as read; it refreshes every minute. An alert changes nothing about a complaint.

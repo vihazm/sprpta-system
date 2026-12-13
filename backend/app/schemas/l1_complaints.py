@@ -213,6 +213,28 @@ class Timeline(BaseModel):
     events: list[TimelineEvent]
 
 
+class Notification(BaseModel):
+    key: str  # stable: the same situation always has the same key, so it is never notified twice
+    kind: str
+    level: Literal["overdue", "soon", "info"]
+    title: str
+    text: str
+    complaint_id: int
+    reference: str | None
+    since: str | None
+    read: bool
+
+
+class NotificationList(BaseModel):
+    items: list[Notification]  # the most urgent first, at most 50
+    unread: int  # counted over every alert, not only those listed
+    total: int
+
+
+class ReadBody(BaseModel):
+    keys: list[Annotated[str, Field(max_length=80, pattern=r"^[a-z_]+:\d+$")]] = Field(max_length=200)
+
+
 class FieldCheck(BaseModel):
     status: Literal["verified", "extracted", "review", "invalid", "missing"]  # green, blue, yellow, red, gray
     label: str

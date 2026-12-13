@@ -23,6 +23,7 @@ const PATHS = {
   clock: "M12 8v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
   copy: "M9 9h10v10H9zM5 15V5h10",
   inbox: "M4 5h16v11H8l-4 4V5z",
+  bell: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9zM10.3 21a1.9 1.9 0 0 0 3.4 0",
 };
 
 export type IconName = keyof typeof PATHS;

@@ -13,7 +13,7 @@ import { Skeleton } from "./Skeleton";
  * and Log out, and the page beside it. The frame is on screen at once; only the parts that name the person wait
  * for the session, which is checked with the backend on every request.
  */
-export function GlideShell({ role, children }: { role: Role; children: ReactNode }) {
+export function GlideShell({ role, children, tools }: { role: Role; children: ReactNode; tools?: ReactNode }) {
   return (
     <div className="flex min-h-dvh gap-[1.375rem] bg-page p-[1.25rem] max-[899px]:flex-col max-[899px]:gap-[0.875rem] max-[899px]:p-[0.75rem]">
       <AuthSync />
@@ -25,6 +25,7 @@ export function GlideShell({ role, children }: { role: Role; children: ReactNode
         </Suspense>
 
         <div className="mt-auto flex flex-col gap-[0.75rem] border-t border-white/15 px-[0.375rem] pb-[0.125rem] pt-[0.875rem] max-[899px]:flex-row max-[899px]:items-center max-[899px]:justify-between">
+          {tools}
           <Suspense fallback={<PersonSkeleton />}>
             <Person role={role} />
           </Suspense>
