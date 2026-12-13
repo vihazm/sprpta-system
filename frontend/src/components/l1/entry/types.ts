@@ -25,6 +25,24 @@ export type ComplainantType = "passenger" | "driver" | "conductor" | "owner" | "
 export type PersonType = "driver" | "conductor" | "sprpta_staff" | "owner";
 export type PersonRecord = { id: number; name: string; type: PersonType };
 
+// The registered route and responsible district of a bus on a day, read from the records (never guessed).
+export type RouteChoice = {
+  id: number;
+  number: string | null;
+  name: string;
+  areaId: number | null;
+  areaName: string | null;
+};
+export type RouteResolution = {
+  status: "ok" | "invalid_number" | "vehicle_not_found" | "no_route" | "no_district" | "multiple_routes";
+  message: string;
+  route: RouteChoice | null;
+  candidates: RouteChoice[];
+  areaId: number | null;
+  areaName: string | null;
+  officer: string | null;
+};
+
 // A vehicle record, with the permit and owner filled in from master data.
 export type VehicleRecord = {
   id: number;

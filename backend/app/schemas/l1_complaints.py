@@ -125,6 +125,29 @@ class VehicleLookup(BaseModel):
     past_complaints: int
 
 
+class RouteCandidate(BaseModel):
+    route_stand_id: int
+    route_number: str | None
+    route_name: str
+    area_id: int | None
+    area_name: str | None
+    source: Literal["permit", "authorization"]
+
+
+class RouteResolution(BaseModel):
+    """What the registered records say about a bus's route and responsible district (never a guess)."""
+
+    status: Literal["ok", "invalid_number", "vehicle_not_found", "no_route", "no_district", "multiple_routes"]
+    message: str
+    vehicle_id: int | None = None
+    vehicle_number: str | None = None
+    route: RouteCandidate | None = None
+    candidates: list[RouteCandidate] = []
+    area_id: int | None = None
+    area_name: str | None = None
+    officer_name: str | None = None
+
+
 class PersonLookup(BaseModel):
     id: int
     full_name: str

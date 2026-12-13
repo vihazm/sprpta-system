@@ -252,7 +252,7 @@ def test_forwarding_goes_to_the_area_officer_and_issues_the_reference_number(cli
     assert row.assigned_l2_user_id == lists.officer.id and row.registered_at is not None
     audit = db.scalars(select(AuditLog).where(AuditLog.action == "complaint.forward")).one()
     assert (audit.from_status, audit.to_status) == (ComplaintStatus.DRAFT, ComplaintStatus.FORWARDED)
-    assert audit.details == {"assigned_l2_user_id": lists.officer.id}
+    assert audit.details == {"assigned_l2_user_id": lists.officer.id, "area_id": lists.area.id, "route_stand_id": None}
 
 
 def test_finishing_an_incomplete_complaint_resumes_the_clock_and_keeps_its_number(client, db, lists):

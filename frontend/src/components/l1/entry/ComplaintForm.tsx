@@ -20,6 +20,7 @@ import {
   loadComplaint,
   loadDuplicates,
   loadOptions,
+  lookupRoute,
   lookupVehicle,
   rejectComplaint,
   removeAttachment,
@@ -37,6 +38,7 @@ import type {
   DuplicateCandidate,
   DuplicateChoice,
   FormOptions,
+  RouteResolution,
   SavedComplaint,
   TargetOption,
   VehicleRecord,
@@ -179,6 +181,9 @@ export function ComplaintForm({
   const [saved, setSaved] = useState<SavedComplaint | null>(null);
   const [vehicle, setVehicle] = useState<VehicleRecord | null>(null);
   const [vehicleMissing, setVehicleMissing] = useState(false);
+  // What the records say about this bus's route and district. `key` says which number, date and route it answers,
+  // so an answer for an older entry is never taken for the current one.
+  const [route, setRoute] = useState<{ key: string; data: RouteResolution | null; failed: boolean } | null>(null);
   const [transport, setTransport] = useState("Bus");
   const [record, setRecord] = useState<BusRecord | null>(null); // the verified daily record of the selected bus
   const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
@@ -325,6 +330,36 @@ export function ComplaintForm({
       if (withDuplicates) void findDuplicates(true);
     }
   }
+
+  // The route and district follow the bus number and the incident date: they are looked up a moment after either
+  // changes (also for a number read from an image or an email), and only the newest answer is kept.
+  const routeKey = `${values.vehicleNumber.trim()}|${values.date}|${values.routeId ?? ""}`;
+  const routeKeyNow = useRef(routeKey);
+  routeKeyNow.current = routeKey;
+  const readyToCheck = values.vehicleNumber.trim().length >= 3 && !record;
+  useEffect(() => {
+    if (!readyToCheck) return;
+    const asked = routeKey;
+    const timer = setTimeout(async () => {
+      const found = await lookupRoute(values.vehicleNumber.trim(), values.date || null, values.routeId);
+      if (asked !== routeKeyNow.current) return; // the number, date or route changed meanwhile
+      if (!found.ok) return setRoute({ key: asked, data: null, failed: true });
+      setRoute({ key: asked, data: found.data, failed: false });
+      const verified = found.data;
+      setValues((v) => ({
+        ...v,
+        areaId: verified.areaId ?? v.areaId,
+        routeId: verified.route ? verified.route.id : v.routeId,
+      }));
+    }, 450);
+    return () => clearTimeout(timer);
+    // The key stands for the number, the date and the route; the lookup reads them from the same render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, readyToCheck]);
+  const resolution = readyToCheck && route?.key === routeKey ? route : null;
+  const checkingRoute = readyToCheck && resolution === null;
+  const verified = resolution?.data ?? null;
+  const wrongDistrict = verified?.areaId != null && values.areaId !== null && values.areaId !== verified.areaId;
 
   // A number that came from the analysis is never typed in the box, so it is looked up here, shortly after it
   // appears, instead of waiting for the box to lose focus.
@@ -706,22 +741,47 @@ export function ComplaintForm({
             </Field>
           </div>
           <div className="grid gap-3.5 sm:grid-cols-3">
-            <Field label="Route or stand (optional)" htmlFor="c-route">
+            <Field
+              label={verified?.status === "multiple_routes" ? "Registered route *" : "Route or stand (optional)"}
+              htmlFor="c-route"
+            >
               <select
                 id="c-route"
-                className={vehicle ? filledIn : inputClass}
+                className={verified?.route ? filledIn : inputClass}
                 value={values.routeId ?? ""}
                 onChange={(e) => set("routeId", e.target.value ? Number(e.target.value) : null)}
               >
-                <option value="">Not stated</option>
-                {places.map((p) => (
+                <option value="">{verified?.status === "multiple_routes" ? "Choose the route" : "Not stated"}</option>
+                {(verified?.status === "multiple_routes"
+                  ? verified.candidates.map((c) => ({ id: c.id, name: c.name }))
+                  : places
+                ).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
               </select>
             </Field>
-            {vehicle || !values.vehicleNumber.trim() ? (
+            {verified?.areaId != null ? (
+              <Field label="Responsible district *" htmlFor="c-district">
+                <select
+                  id="c-district"
+                  aria-invalid={wrongDistrict}
+                  className={
+                    wrongDistrict ? `${inputClass} !border-red-500 !bg-red-50 !text-red-900` : filledIn
+                  }
+                  value={values.areaId ?? ""}
+                  onChange={(e) => set("areaId", e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">Choose the district</option>
+                  {options.areas.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : vehicle || !values.vehicleNumber.trim() ? (
               <Field label="Area" htmlFor="c-area">
                 <input
                   id="c-area"
@@ -755,6 +815,60 @@ export function ComplaintForm({
               </Field>
             )}
           </div>
+          {checkingRoute && (
+            <p className={`${muted} animate-pulse`} role="status">
+              Checking the registered route and district…
+            </p>
+          )}
+          {resolution?.failed && (
+            <Note tone="alert">
+              The route and district could not be checked just now (no connection to the records). Check the connection and
+              change the bus number or date to try again. The server checks them again before the complaint is forwarded.
+            </Note>
+          )}
+          {verified && verified.status === "ok" && verified.route && !wrongDistrict && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[1.1rem] bg-emerald-50 px-4 py-3 text-[0.78rem] text-emerald-900"
+            >
+              <b className="inline-flex items-center gap-1.5 font-extrabold">
+                <Icon name="check" size={14} />
+                Bus, route and district verified
+              </b>
+              <span>
+                Route{" "}
+                <b>
+                  {verified.route.number ? `${verified.route.number}, ` : ""}
+                  {verified.route.name}
+                </b>
+              </span>
+              <span>
+                District <b>{verified.areaName}</b>
+              </span>
+              <span>
+                Level 2 officer <b>{verified.officer ?? "none assigned yet"}</b>
+              </span>
+            </div>
+          )}
+          {wrongDistrict && verified && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[1.1rem] bg-red-50 px-4 py-3 text-[0.78rem] text-red-900">
+              <span className="min-w-0 flex-1 font-bold">
+                The selected district is incorrect. According to the registered bus route, the correct district is{" "}
+                {verified.areaName}.
+              </span>
+              <PillButton onClick={() => set("areaId", verified.areaId)}>Use Correct District</PillButton>
+            </div>
+          )}
+          {verified && ["no_route", "no_district", "multiple_routes"].includes(verified.status) && (
+            <Note tone="alert">{verified.message}</Note>
+          )}
+          {verified?.status === "vehicle_not_found" && (
+            <Note tone="alert">{verified.message}</Note>
+          )}
+          {verified?.status === "invalid_number" && <Note tone="alert">{verified.message}</Note>}
+          {verified?.areaId != null && verified.officer === null && verified.status === "ok" && (
+            <Note tone="alert">No Level 2 officer is assigned to {verified.areaName} yet, so the complaint cannot be forwarded until one is.</Note>
+          )}
           <p className={muted}>
             The bus number and the incident date identify the incident. The permit, owner and registered route shown below
             come from the vehicle record and describe the vehicle, not that day&apos;s trip.
@@ -1065,7 +1179,7 @@ export function ComplaintForm({
           Saving a draft or as incomplete never forwards the complaint. A reference number is issued when you forward.
           A registration message with the reference number goes to the complainant if a contact is on record.
         </p>
-        <PillButton primary className="!h-11 !px-6" disabled={busy} onClick={forward}>
+        <PillButton primary className="!h-11 !px-6" disabled={busy || wrongDistrict || checkingRoute} onClick={forward}>
           Forward to {vehicle ? `${vehicle.area} ` : ""}area officer
           <Icon name="send" />
         </PillButton>

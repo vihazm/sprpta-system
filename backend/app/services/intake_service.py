@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.schemas.l1_intake import CorrectionOut, FeedbackBody, IntakeOut
 from app.services import audit_service, llm_extractor
+from app.services import route_resolution_service as route_resolution
 from app.services import complaint_analysis_service as reader
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
@@ -132,6 +133,37 @@ def _resolve_target(db: Session, data: dict[str, Any]) -> None:
             return
 
 
+def _verify_route(db: Session, data: dict[str, Any], warnings: list[str]) -> None:
+    """The route and district come from the registered records only. What the text says about them is checked against
+    the records and, if it disagrees, the officer is warned; the records are what the form is filled with."""
+    for key in ("verified_route_stand_id", "verified_route_number", "verified_route_name", "verified_area_id", "verified_area_name"):
+        data[key] = None
+    data["route_status"] = None
+    if not data.get("bus_number"):
+        return
+    try:
+        on = date.fromisoformat(data["incident_date"]) if data.get("incident_date") else None
+    except ValueError:
+        on = None
+    found = route_resolution.resolve(db, data["bus_number"], on)
+    data["route_status"] = found.status
+    if found.route is not None:
+        data["verified_route_stand_id"] = found.route.route_stand_id
+        data["verified_route_number"] = found.route.route_number
+        data["verified_route_name"] = found.route.route_name
+    data["verified_area_id"], data["verified_area_name"] = found.area_id, found.area_name
+    if found.status in ("no_route", "no_district", "multiple_routes"):
+        warnings.append(found.message)
+    said = " ".join(str(data.get(k) or "") for k in ("reported_route_number", "reported_route_name")).lower().strip()
+    if found.route is not None and said and found.route.route_name.lower() not in said and not (
+        found.route.route_number and found.route.route_number.lower() in said.split()
+    ):
+        warnings.append(
+            f"The complaint mentions route '{said}', but the registered route of {data['bus_number']} is "
+            f"{found.route.route_name} ({found.area_name}). The registered route is used; please check."
+        )
+
+
 def run_pipeline(
     db: Session, text: str, *, known_date: date | None = None, header_email: str | None = None, header_name: str | None = None
 ) -> Reading:
@@ -206,6 +238,7 @@ def run_pipeline(
             warnings.append(f"The AI model could not be used ({exc}). The pattern reader was used instead.")
 
     _resolve_target(db, data)
+    _verify_route(db, data, warnings)
     data["special_notes"] = _special_notes(data)
     required = ["bus_number", "incident_date", "incident_time", "category_id", "complainant_name"]
     missing = [f for f in required if data[f] is None]

@@ -45,9 +45,10 @@ from app.schemas.l1_complaints import (
     RejectBody,
 )
 from app.schemas.l1_review import ForwardCheck
+from app.services import route_resolution_service as route_resolution
 from app.services import audit_service, messaging_service
 from app.services import complaint_lookup_service as lookup
-from app.services.complaint_list_service import OPEN_AT_LEVEL_ONE, accused_status
+from app.services.complaint_list_service import EDITABLE, OPEN_AT_LEVEL_ONE, accused_status
 from app.services.auth_service import Principal
 
 
@@ -294,6 +295,18 @@ def _check_target(db: Session, data: ComplaintForm) -> ComplaintTargetType | Non
     return target
 
 
+def _verify_route(db: Session, vehicle: Vehicle, on, route_stand_id: int | None, chosen_area_id: int | None):
+    """The registered route and district of this bus. A district the officer chose that differs from it is refused."""
+    verified = route_resolution.resolve(db, vehicle.vehicle_number, on, route_stand_id)
+    if verified.area_id is not None and chosen_area_id is not None and chosen_area_id != verified.area_id:
+        raise ComplaintError(
+            422,
+            "district_mismatch",
+            f"The selected district is incorrect. According to the registered bus route, the correct district is {verified.area_name}.",
+        )
+    return verified
+
+
 def _apply_form(db: Session, principal: Principal, complaint: Complaint, data: ComplaintForm) -> None:
     portal = complaint.submitted_via_portal
     if not portal:
@@ -363,6 +376,12 @@ def _apply_form(db: Session, principal: Principal, complaint: Complaint, data: C
         complaint.route_stand_id = data.route_stand_id
         complaint.permit_id = permit.id if permit else None
         complaint.owner_person_id = vehicle.owner_person_id if vehicle else None
+        if vehicle is not None:
+            verified = _verify_route(db, vehicle, data.complaint_date, data.route_stand_id, data.area_id)
+            complaint.route_stand_id = verified.route.route_stand_id if verified.route else (
+                data.route_stand_id if any(c.route_stand_id == data.route_stand_id for c in verified.candidates) else None
+            )
+            verified_area_id = route_resolution.verified_area(db, verified, vehicle)
     else:
         # The daily record decides the bus, permit, owner, route and incident date. None of them is read from the
         # request, so nothing in it can pass as verified.
@@ -392,7 +411,12 @@ def _apply_form(db: Session, principal: Principal, complaint: Complaint, data: C
     # The vehicle's registered area decides who receives it. A number that matches no record has no area, so the
     # officer chooses one; it is never guessed. A portal complaint keeps the area its complainant chose until the bus is found.
     if vehicle or not portal:
-        complaint.area_id = vehicle.registered_area_id if vehicle else data.area_id
+        if vehicle is None:
+            complaint.area_id = data.area_id
+        elif data.trip_id is None:
+            complaint.area_id = verified_area_id
+        else:
+            complaint.area_id = vehicle.registered_area_id
 
 
 def _already_created(db: Session, principal: Principal, request_id: str | None) -> Complaint | None:
@@ -480,9 +504,30 @@ def _missing_details(complaint: Complaint) -> list[str]:
         "subject": complaint.subject,
         "description": complaint.description,
     }
+    if complaint.submitted_via_portal:  # a public complaint is checked against a bus on record; staff may keep an unknown number
+        needed["a vehicle that is on record"] = complaint.vehicle_id
     if not complaint.is_anonymous:
         needed["complainant name"] = complaint.complainant_name
     return [label for label, value in needed.items() if not value]
+
+
+def _route_problem(db: Session, complaint: Complaint) -> ComplaintError | None:
+    """The registered route of the bus must still agree with the district the complaint is going to."""
+    vehicle = db.get(Vehicle, complaint.vehicle_id) if complaint.vehicle_id else None
+    if vehicle is None:
+        return None  # an unknown bus: the officer chose the district, there is no record to check it against
+    verified = route_resolution.resolve(db, vehicle.vehicle_number, complaint.complaint_date, complaint.route_stand_id)
+    if verified.status == "multiple_routes" and verified.area_id is None:
+        return ComplaintError(
+            409, "route_ambiguous", "This bus is registered on routes in different districts. Choose the route for this incident first."
+        )
+    if verified.area_id is not None and verified.area_id != complaint.area_id:
+        return ComplaintError(
+            409,
+            "district_mismatch",
+            f"The complaint is set to the wrong district. According to the registered bus route, the correct district is {verified.area_name}.",
+        )
+    return None
 
 
 def _forward_problems(db: Session, complaint: Complaint) -> tuple[ComplaintError | None, dict]:
@@ -501,9 +546,8 @@ def _forward_problems(db: Session, complaint: Complaint) -> tuple[ComplaintError
     facts["pending"] = [
         c.reference_number for c in lookup.duplicate_candidates(db, complaint) if c.link_type is None and c.must_decide
     ]
-    facts["officer"] = db.scalar(
-        select(User).where(User.role == UserRole.L2, User.is_active, User.area_id == complaint.area_id)
-    )
+    facts["officer"] = route_resolution.district_officer(db, complaint.area_id)
+    route_problem = _route_problem(db, complaint)
     if facts["missing"]:
         return ComplaintError(422, "missing_details", f"Still needed before forwarding: {', '.join(facts['missing'])}."), facts
     if facts["marked_duplicate"]:
@@ -512,6 +556,8 @@ def _forward_problems(db: Session, complaint: Complaint) -> tuple[ComplaintError
         return ComplaintError(
             409, "duplicate_undecided", "Choose for every close possible duplicate whether it is a duplicate, related or not."
         ), facts
+    if route_problem is not None:
+        return route_problem, facts
     if facts["officer"] is None:
         return ComplaintError(409, "no_officer", "There is no active Level 2 officer for this area yet."), facts
     return None, facts
@@ -556,7 +602,7 @@ def forward(db: Session, principal: Principal, complaint_id: int) -> ComplaintOu
     complaint.forwarded_at = now
     _move(
         db, principal, complaint, ComplaintStatus.FORWARDED, "complaint.forward",
-        details={"assigned_l2_user_id": officer.id},
+        details={"assigned_l2_user_id": officer.id, "area_id": complaint.area_id, "route_stand_id": complaint.route_stand_id},
     )
     db.commit()
     messaging_service.send_case_message(db, complaint, MessageType.REGISTERED)  # unless it went out at Incomplete

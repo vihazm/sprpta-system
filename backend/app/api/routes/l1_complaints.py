@@ -1,5 +1,6 @@
 """The Level 1 complaint form: /api/l1/complaints (office staff only)."""
 
+from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, Response, UploadFile
@@ -11,6 +12,7 @@ from app.db.session import get_db
 from app.schemas.admin_users import MAX_ID, NoNul
 from app.schemas.l1_dashboard import ComplaintPage, ListFilter, ReferenceHit, Scope, TargetFilter
 from app.schemas.l1_complaints import (
+    RouteResolution,
     AttachmentOut,
     CategoryOption,
     ComplaintForm,
@@ -30,6 +32,7 @@ from app.services import complaint_list_service as lists
 from app.schemas.l1_review import ForwardCheck, HistoryPage
 from app.services import complaint_history_service as history
 from app.services import complaint_lookup_service as lookup
+from app.services import route_resolution_service as route_resolution
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
 
@@ -66,6 +69,17 @@ def find_vehicle(number: Annotated[str, NoNul, Query(min_length=1, max_length=20
     if vehicle is None:
         raise error(404, "vehicle_not_found", "No vehicle on record has that number.")
     return lookup.vehicle_lookup(db, vehicle)
+
+
+@router.get("/lookup/route", response_model=RouteResolution)
+def find_route(
+    number: Annotated[str, NoNul, Query(max_length=30)] = "",
+    on: date | None = None,
+    route_stand_id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    db: Session = Depends(get_db),
+):
+    """The registered route and responsible district of a bus on a day (read-only; the form calls it as the number is typed)."""
+    return route_resolution.resolve(db, number, on, route_stand_id)
 
 
 @router.get("/lookup/permit", response_model=VehicleLookup)

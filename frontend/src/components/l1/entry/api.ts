@@ -1,5 +1,7 @@
 import { api, type ApiResult } from "@/lib/api-client";
 import type {
+  RouteChoice,
+  RouteResolution,
   AccusedStatus,
   Attachment,
   ComplainantType,
@@ -265,6 +267,50 @@ export async function loadOptions(): Promise<ApiResult<FormOptions>> {
 export async function lookupVehicle(number: string) {
   const result = await api<ApiVehicle>(`${COMPLAINTS}/lookup/vehicle?${new URLSearchParams({ number })}`);
   return mapData(result, toVehicle);
+}
+
+type ApiRoute = {
+  route_stand_id: number;
+  route_number: string | null;
+  route_name: string;
+  area_id: number | null;
+  area_name: string | null;
+};
+type ApiResolution = {
+  status: RouteResolution["status"];
+  message: string;
+  route: ApiRoute | null;
+  candidates: ApiRoute[];
+  area_id: number | null;
+  area_name: string | null;
+  officer_name: string | null;
+};
+const toRoute = (r: ApiRoute): RouteChoice => ({
+  id: r.route_stand_id,
+  number: r.route_number,
+  name: r.route_name,
+  areaId: r.area_id,
+  areaName: r.area_name,
+});
+
+/** The registered route and district of a bus on the incident date, from the same service the server forwards with. */
+export async function lookupRoute(number: string, on: string | null, routeId: number | null) {
+  const params = new URLSearchParams({ number });
+  if (on) params.set("on", on);
+  if (routeId) params.set("route_stand_id", String(routeId));
+  const result = await api<ApiResolution>(`${COMPLAINTS}/lookup/route?${params}`);
+  return mapData(
+    result,
+    (r): RouteResolution => ({
+      status: r.status,
+      message: r.message,
+      route: r.route ? toRoute(r.route) : null,
+      candidates: r.candidates.map(toRoute),
+      areaId: r.area_id,
+      areaName: r.area_name,
+      officer: r.officer_name,
+    }),
+  );
 }
 
 export async function lookupPermit(number: string) {

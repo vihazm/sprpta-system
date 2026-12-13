@@ -86,3 +86,32 @@ the Level 2/3 decision and rating code from `main`.
   conductors, 500 more complaints with decisions, reversals and appeals, scores from the real engine).
 - **pgvector:** the extension is only used by the AI team's RAG setup (`app/scripts/setup_ai1_local.sql`); no migration
   needs it, and the tests that need it error where it is not installed.
+
+## Route and district from the bus number
+
+`app/services/route_resolution_service.py` is the one place that decides which route and district apply. Manual entry,
+the AI readers (text, email, image text), editing and forwarding all call it, so they cannot disagree.
+
+`bus registration number -> registered bus -> its route -> the route's district (routes_stands.area_id) -> the district's active Level 2 officer`
+
+- The number is normalised (case, spaces, hyphens). The prefix is never used to guess a district, route names are never
+  matched to districts, and nothing is hardcoded.
+- A bus's routes are its active permits' routes plus any `route_authorizations` valid on the **incident date** (historical
+  assignments). Permits carry no dates, so only authorizations are dated.
+- The route number is read from the route name (`297 Elpitiya - Galle`, `... (route 2)`): the table has no separate column.
+- Statuses: `ok`, `invalid_number`, `vehicle_not_found`, `no_route`, `no_district`, `multiple_routes`. With `no_route` or
+  `no_district` the bus's registered district is used (the earlier rule) and the officer is told. With `multiple_routes`
+  the officer chooses one; if all of them are in one district the district still fills in, otherwise forwarding is refused
+  (`route_ambiguous`) until a route is chosen.
+- `GET /api/l1/complaints/lookup/route?number=&on=&route_stand_id=` (Level 1, read-only) returns the result.
+- Saving refuses a district that differs from the route's (`district_mismatch`, 422, naming the correct one). Forwarding checks
+  again, saves the verified route, and the audit entry records `area_id` and `route_stand_id`.
+- If the district has no active Level 2 officer, the complaint stays in that district and Forward is refused (`no_officer`).
+  Several officers in one district: the first active one by id receives it (the existing rule).
+- AI: `extracted_data` gains `verified_route_stand_id`, `verified_route_number`, `verified_route_name`, `verified_area_id`,
+  `verified_area_name`, `route_status`. What a complaint says about its route is only compared with the records; a conflict
+  becomes a warning and the records fill the form. The AI never decides the district.
+- No migration was needed: the relationships (`permits.route_stand_id`, `routes_stands.area_id`, `route_authorizations`) exist.
+
+Limit: a bus whose permit has no route, or a route without a district, cannot be resolved from the records; there is no
+invented data. In the development data every permit has a route in a district.
