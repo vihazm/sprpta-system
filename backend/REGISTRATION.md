@@ -115,3 +115,21 @@ the AI readers (text, email, image text), editing and forwarding all call it, so
 
 Limit: a bus whose permit has no route, or a route without a district, cannot be resolved from the records; there is no
 invented data. In the development data every permit has a route in a district.
+
+## Duplicate complaint detection (phase 1)
+
+`app/services/duplicate_detection_service.py` replaces the subject-only comparison. Candidates are the same bus's complaints
+registered in the last `window_days` days; each is scored from the description, incident date, time, category, route and
+place (signals a complaint lacks are left out, not counted against it). The description is compared by meaning with BGE-M3
+(`ai_adapter.embed`) when Ollama answers, otherwise by character and word overlap, which also works for Sinhala and Tamil;
+every card says which was used. Another complaint about the same bus on another day, or about another matter, scores low.
+
+- Limits live in `system_settings` key `duplicate_detection` (`window_days` 30, `show_from` 35, `must_decide_from` 60,
+  `max_candidates` 5, `weights`, `semantic_enabled`). They are proposals checked against the Sinhala, Tamil and English cases
+  in `tests/test_duplicate_detection.py`, not SPRPTA policy.
+- The card offers View Existing Complaint, Link as Related Complaint, Continue as New Complaint (and "It is a duplicate").
+  Nothing is merged or rejected; each decision is an audit entry (`duplicate.decide`). A close match must be decided
+  before forwarding.
+- No pgvector and no stored embeddings: a bus has few recent complaints, so vectors are compared in Python. A table of stored
+  vectors is only worth adding once pgvector is installed and the volume needs it.
+- The dashboard's "possible duplicates" filter now also requires incidents within three days of each other.

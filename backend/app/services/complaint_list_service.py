@@ -50,6 +50,12 @@ def undecided_duplicate():
         earlier.id != Complaint.id,
         earlier.reference_number.is_not(None),
         func.coalesce(earlier.registered_at, earlier.created_at) >= datetime.now(LOCAL) - timedelta(days=DUPLICATE_WINDOW_DAYS),
+        # the same bus is not enough: the incidents must also be within three days of each other (or a date is unknown)
+        or_(
+            earlier.complaint_date.is_(None),
+            Complaint.complaint_date.is_(None),
+            func.abs(Complaint.complaint_date - earlier.complaint_date) <= 3,
+        ),
         ~decided,
     )
 

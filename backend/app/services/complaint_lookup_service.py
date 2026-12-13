@@ -1,7 +1,6 @@
 """What the complaint form looks things up in (UC-L1-02, UC-L1-03): lists, records and possible duplicates."""
 
 from datetime import datetime, timedelta
-from difflib import SequenceMatcher
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -36,11 +35,8 @@ from app.schemas.l1_complaints import (
     VehicleLookup,
 )
 
-MAX_DUPLICATES = 5
 # Only cases registered in this many days count as possible duplicates of a new complaint on the same bus.
 DUPLICATE_WINDOW_DAYS = 30
-# A possible duplicate matching at least this much has to be decided before forwarding. Weaker ones are still shown.
-MUST_DECIDE_MATCH = 40
 
 
 def form_options(db: Session) -> FormOptions:
@@ -163,44 +159,6 @@ def directory(db: Session, *, person_type: PersonType, search: str, page: int) -
 
 
 def duplicate_candidates(db: Session, complaint: Complaint) -> list[DuplicateCandidate]:
-    """Earlier registered complaints against the same vehicle, the most alike first.
+    from app.services import duplicate_detection_service  # imported here: it needs the schemas this module also loads
 
-    Nothing is merged or deleted: L1 records a choice for each one separately.
-    """
-    if complaint.vehicle_id is not None:
-        same_bus = Complaint.vehicle_id == complaint.vehicle_id
-    elif complaint.vehicle_number_entered:  # a bus with no record: matched on the number as reported
-        same_bus = func.upper(Complaint.vehicle_number_entered) == complaint.vehicle_number_entered.upper()
-    else:
-        return []
-    earlier = db.scalars(
-        select(Complaint).where(
-            same_bus,
-            Complaint.id != complaint.id,
-            Complaint.reference_number.is_not(None),
-            func.coalesce(Complaint.registered_at, Complaint.created_at) >= datetime.now(LOCAL) - timedelta(days=DUPLICATE_WINDOW_DAYS),
-        )
-    )
-    chosen = dict(
-        db.execute(
-            select(DuplicateCheck.candidate_complaint_id, DuplicateCheck.link_type).where(
-                DuplicateCheck.complaint_id == complaint.id
-            )
-        ).all()
-    )
-    mine = (complaint.subject or "").lower()
-    candidates = []
-    for other in earlier:
-        match = round(SequenceMatcher(None, mine, (other.subject or "").lower()).ratio() * 100)
-        candidates.append(
-            DuplicateCandidate(
-                id=other.id,
-                reference_number=other.reference_number,
-                subject=other.subject,
-                status=other.status,
-                match=match,
-                link_type=chosen.get(other.id),
-                must_decide=match >= MUST_DECIDE_MATCH,
-            )
-        )
-    return sorted(candidates, key=lambda c: c.match, reverse=True)[:MAX_DUPLICATES]
+    return duplicate_detection_service.candidates_for(db, complaint)

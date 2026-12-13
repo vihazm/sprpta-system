@@ -1,10 +1,27 @@
 "use client";
 
-import { ChoiceGroup } from "@/components/dashboard/ChoiceGroup";
+import Link from "next/link";
+import { Icon } from "@/components/dashboard/icons";
+import { PillButton } from "@/components/dashboard/ui";
 import type { DuplicateCandidate, DuplicateChoice } from "./types";
 
-// Possible duplicates of the complaint being entered (UC-L1-03). Nothing is merged or deleted;
-// L1 records a choice for each one.
+const STATUS_LABEL: Record<string, string> = {
+  draft: "Draft",
+  incomplete: "Incomplete",
+  submitted: "Waiting for check",
+  forwarded: "Forwarded",
+  under_review: "Under investigation",
+  decided: "Decision made",
+  escalated: "Escalated",
+  done: "Done",
+  closed: "Closed",
+  rejected: "Rejected",
+};
+
+const day = (value: string | null) => (value ? value : "not recorded");
+
+// Possible duplicates of the complaint being entered (UC-L1-03). Nothing is merged, rejected or deleted: the officer
+// chooses for each one, and the choice goes to the audit history. A report from another passenger can be extra evidence.
 export function DuplicatePanel({
   candidates,
   onChoose,
@@ -15,33 +32,83 @@ export function DuplicatePanel({
   if (candidates.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-[1.25rem] bg-amber-50 px-4 py-3.5">
+    <div className="flex flex-col gap-3" aria-label="Possible duplicate complaints">
       {candidates.map((candidate) => {
-        const choices: { value: string; choice: DuplicateChoice }[] = [
-          { value: "Not a duplicate", choice: "not_duplicate" },
-          { value: `Duplicate of ${candidate.reference}`, choice: "duplicate_of" },
-          { value: "Related, link them", choice: "related" },
-        ];
+        const picked = candidate.choice;
         return (
-          <div key={candidate.id} className="flex flex-col gap-2.5">
-            <p className="text-[0.81rem] font-extrabold text-amber-900">
-              Possible duplicate: {candidate.reference}, {candidate.subject ?? "no subject"}, {candidate.match}% match
-              {candidate.mustDecide ? "" : " (optional, a weak match)"}
+          <section
+            key={candidate.id}
+            role="alert"
+            className="flex flex-col gap-3 rounded-[1.25rem] border border-amber-300 bg-amber-50 px-4 py-3.5 text-amber-950"
+          >
+            <p className="m-0 inline-flex items-center gap-2 text-[0.88rem] font-extrabold">
+              <Icon name="warning" size={16} />
+              Potential Duplicate Complaint Detected
+              {!candidate.mustDecide && <span className="font-semibold">(a weaker match, optional)</span>}
             </p>
-            <ChoiceGroup
-              label={`Duplicate check for ${candidate.reference}`}
-              choices={choices}
-              defaultValue={choices.find((c) => c.choice === candidate.choice)?.value ?? ""}
-              onChange={([value]) => {
-                const picked = choices.find((c) => c.value === value);
-                if (picked) onChoose(candidate.id, picked.choice);
-              }}
-            />
-          </div>
+            <dl className="m-0 grid gap-x-6 gap-y-1 text-[0.8rem] sm:grid-cols-2">
+              <div>
+                <dt className="inline font-semibold">Existing Complaint ID: </dt>
+                <dd className="inline font-extrabold">{candidate.reference}</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold">Incident Date: </dt>
+                <dd className="inline">{day(candidate.incidentDate)}</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold">Category: </dt>
+                <dd className="inline">{candidate.category ?? "not recorded"}</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold">Current Status: </dt>
+                <dd className="inline">{STATUS_LABEL[candidate.status] ?? candidate.status}</dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold">Description Similarity: </dt>
+                <dd className="inline font-extrabold">{candidate.descriptionMatch}%</dd>
+                <dd className="ml-1 inline text-[0.72rem]">
+                  ({candidate.method === "semantic" ? "by meaning" : "by words; the language model was not used"})
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold">Overall match: </dt>
+                <dd className="inline font-extrabold">{candidate.match}%</dd>
+                {candidate.reasons.length > 0 && <dd className="ml-1 inline text-[0.72rem]">({candidate.reasons.join(", ")})</dd>}
+              </div>
+            </dl>
+            {candidate.subject && <p className="m-0 text-[0.78rem] italic">&ldquo;{candidate.subject}&rdquo;</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/l1/complaints/${candidate.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-9 items-center rounded-full border border-amber-400 bg-white px-4 text-[0.78rem] font-bold text-amber-950 no-underline"
+              >
+                View Existing Complaint
+              </Link>
+              <PillButton primary={picked === "related"} onClick={() => onChoose(candidate.id, "related")}>
+                {picked === "related" ? "Linked as related" : "Link as Related Complaint"}
+              </PillButton>
+              <PillButton primary={picked === "not_duplicate"} onClick={() => onChoose(candidate.id, "not_duplicate")}>
+                {picked === "not_duplicate" ? "Continuing as new" : "Continue as New Complaint"}
+              </PillButton>
+              <button
+                type="button"
+                onClick={() => onChoose(candidate.id, "duplicate_of")}
+                className={`h-9 cursor-pointer rounded-full border px-4 text-[0.78rem] font-bold ${
+                  picked === "duplicate_of" ? "border-amber-900 bg-amber-900 text-white" : "border-amber-400 bg-transparent text-amber-950"
+                }`}
+              >
+                {picked === "duplicate_of" ? "Marked as duplicate" : "It is a duplicate"}
+              </button>
+            </div>
+          </section>
         );
       })}
-      <p className="text-[0.75rem] text-amber-900">
-        Nothing is merged or deleted. A duplicate is rejected with a reason that names the earlier case.
+      <p className="m-0 text-[0.75rem] text-amber-900">
+        Nothing is merged or deleted, and a complaint is never rejected because of a similarity. A report from another passenger
+        can be useful evidence. Your choice is recorded in the history. A duplicate is rejected by you, with a reason that names
+        the earlier case.
       </p>
     </div>
   );

@@ -142,7 +142,13 @@ export type DuplicateCandidate = {
   id: number;
   reference: string;
   subject: string | null;
-  match: number; // 0 to 100
+  match: number; // 0 to 100, from the description, date, time, category, route and place together
+  descriptionMatch: number; // 0 to 100, the descriptions alone
+  incidentDate: string | null;
+  category: string | null;
+  status: string;
+  reasons: string[]; // what they have in common: same day, same category, ...
+  method: "semantic" | "lexical"; // meaning of the text (model), or word and character overlap
   choice: DuplicateChoice | null;
   mustDecide: boolean; // a close match must be decided before forwarding; a weak one is optional
 };

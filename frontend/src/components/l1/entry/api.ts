@@ -375,6 +375,12 @@ type ApiCandidate = {
   reference_number: string;
   subject: string | null;
   match: number;
+  description_match: number;
+  incident_date: string | null;
+  category: string | null;
+  status: string;
+  reasons: string[];
+  method: "semantic" | "lexical";
   link_type: DuplicateChoice | null;
   must_decide: boolean;
 };
@@ -385,6 +391,12 @@ function toCandidates(candidates: ApiCandidate[]): DuplicateCandidate[] {
     reference: c.reference_number,
     subject: c.subject,
     match: c.match,
+    descriptionMatch: c.description_match,
+    incidentDate: c.incident_date,
+    category: c.category,
+    status: c.status,
+    reasons: c.reasons,
+    method: c.method,
     choice: c.link_type,
     mustDecide: c.must_decide,
   }));

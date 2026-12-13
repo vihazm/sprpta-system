@@ -560,19 +560,19 @@ def test_audio_and_video_are_checked_by_their_contents_and_their_own_size_limit(
 # ---------------------------------------------------------------- possible duplicates: only close, recent ones block
 
 
-def _register(client, lists, subject):
-    earlier = new_draft(client, lists, subject=subject)
+def _register(client, lists, subject, description=None):
+    earlier = new_draft(client, lists, subject=subject, **({"description": description} if description else {}))
     assert client.post(f"{URL}/{earlier['id']}/incomplete").status_code == 200  # issues its reference number
     return earlier
 
 
 def test_only_a_close_match_has_to_be_decided_before_forwarding(client, db, lists):
-    close = _register(client, lists, "Rude driver at the stand")
-    weak = _register(client, lists, "Zebra quantum")
-    draft = new_draft(client, lists, subject="Rude driver at the stand today")
+    close = _register(client, lists, "Rude driver at the stand", "The driver was rude to passengers at the stand.")
+    weak = _register(client, lists, "Zebra quantum", "Unrelated words about something else entirely.")
+    draft = new_draft(client, lists, subject="Rude driver at the stand today", description="The driver was rude to passengers at the stand.")
     found = {c["id"]: c for c in client.get(f"{URL}/{draft['id']}/duplicates").json()}
-    assert found[close["id"]]["must_decide"] is True and found[close["id"]]["match"] >= 40
-    assert found[weak["id"]]["must_decide"] is False and found[weak["id"]]["match"] < 40  # shown, but optional
+    assert found[close["id"]]["must_decide"] is True and found[close["id"]]["match"] >= 60
+    assert found[weak["id"]]["must_decide"] is False and found[weak["id"]]["match"] < 60  # same day and category, other words: shown, optional
 
     blocked = client.post(f"{URL}/{draft['id']}/forward")
     assert blocked.status_code == 409 and error_code(blocked) == "duplicate_undecided"

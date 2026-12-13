@@ -176,6 +176,11 @@ class DuplicateCandidate(BaseModel):
     match: int  # 0 to 100, how alike the two subjects are
     link_type: DuplicateLinkType | None  # L1's choice so far, if any
     must_decide: bool  # a close match has to be decided before forwarding; a weak one is shown but optional
+    description_match: int = 0  # 0 to 100, how alike the descriptions are (meaning when the model is reachable)
+    incident_date: date | None = None
+    category: str | None = None
+    reasons: list[str] = []  # what the two have in common: same day, same category, ...
+    method: Literal["semantic", "lexical"] = "lexical"  # how the description was compared
 
 
 # ---------------------------------------------------------------- the complaint
