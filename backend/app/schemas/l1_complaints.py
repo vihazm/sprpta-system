@@ -148,6 +148,47 @@ class RouteResolution(BaseModel):
     officer_name: str | None = None
 
 
+class RepeatIndicator(BaseModel):
+    category: str
+    count: int
+    days: int
+
+
+class RiskOverview(BaseModel):
+    level: Literal["low", "moderate", "high"]
+    basis: list[str]
+    confirmed_in_window: int
+    note: str
+
+
+class BusPerson(BaseModel):
+    person_id: int
+    name: str
+    role: str
+    score: int
+    confirmed_complaints: int  # complaints on this bus where a confirmed violation was applied to them
+
+
+class BusHistory(BaseModel):
+    found: bool
+    period: Literal["7d", "30d", "90d", "12m", "all"]
+    vehicle_number: str | None = None
+    route_name: str | None = None
+    district: str | None = None
+    total: int = 0
+    pending: int = 0
+    under_investigation: int = 0
+    resolved: int = 0
+    rejected: int = 0
+    confirmed_violations: int = 0
+    unverified: int = 0  # not rejected and not confirmed: still only complaints
+    top_category: str | None = None
+    latest_complaint: date | None = None
+    repeats: list[RepeatIndicator] = []
+    risk: RiskOverview | None = None
+    people: list[BusPerson] = []
+
+
 class PersonLookup(BaseModel):
     id: int
     full_name: str

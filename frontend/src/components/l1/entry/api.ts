@@ -1,5 +1,7 @@
 import { api, type ApiResult } from "@/lib/api-client";
 import type {
+  BusHistory,
+  HistoryPeriod,
   RouteChoice,
   RouteResolution,
   AccusedStatus,
@@ -439,4 +441,51 @@ export function saveRecommendation(f: RecommendationFields) {
       subject_person_id: f.kind === "commendation" ? f.personId : null,
     },
   });
+}
+
+type ApiHistory = {
+  found: boolean;
+  period: HistoryPeriod;
+  vehicle_number: string | null;
+  route_name: string | null;
+  district: string | null;
+  total: number;
+  pending: number;
+  under_investigation: number;
+  resolved: number;
+  rejected: number;
+  confirmed_violations: number;
+  unverified: number;
+  top_category: string | null;
+  latest_complaint: string | null;
+  repeats: { category: string; count: number; days: number }[];
+  risk: { level: "low" | "moderate" | "high"; basis: string[]; note: string } | null;
+  people: { person_id: number; name: string; role: string; score: number; confirmed_complaints: number }[];
+};
+
+/** The complaint history and risk overview of a bus for one period. */
+export async function loadBusHistory(number: string, period: HistoryPeriod) {
+  const result = await api<ApiHistory>(`${COMPLAINTS}/lookup/bus-history?${new URLSearchParams({ number, period })}`);
+  return mapData(
+    result,
+    (h): BusHistory => ({
+      found: h.found,
+      period: h.period,
+      vehicleNumber: h.vehicle_number,
+      routeName: h.route_name,
+      district: h.district,
+      total: h.total,
+      pending: h.pending,
+      underInvestigation: h.under_investigation,
+      resolved: h.resolved,
+      rejected: h.rejected,
+      confirmedViolations: h.confirmed_violations,
+      unverified: h.unverified,
+      topCategory: h.top_category,
+      latestComplaint: h.latest_complaint,
+      repeats: h.repeats,
+      risk: h.risk,
+      people: h.people.map((p) => ({ id: p.person_id, name: p.name, role: p.role, score: p.score, confirmed: p.confirmed_complaints })),
+    }),
+  );
 }

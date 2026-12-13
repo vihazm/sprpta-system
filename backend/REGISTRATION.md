@@ -147,3 +147,18 @@ matching level from Critical down wins; nothing is suggested when no rule matche
 - The form fills the priority and category, shows the colours (Critical red, High orange, Medium yellow, Low green), the
   explanation and whether the officer kept or changed it. A Critical suggestion shows a safety banner; it starts no discipline.
 - A change of priority is recorded as a correction on the reading (`severity_id`), like other fields.
+
+## Bus complaint history and risk overview (phase 3)
+
+`GET /api/l1/complaints/lookup/bus-history?number=&period=7d|30d|90d|12m|all` (Level 1, read-only) feeds the panel on the
+registration page. It returns the bus's route and district, counts by status (pending, under investigation, resolved,
+rejected), **confirmed violations** (a Level 2 or 3 decision found it substantiated, the same rule as the leaderboard) kept
+apart from complaints that are not confirmed, the most reported category, the latest complaint date and repeat indicators.
+
+- **Risk (Low, Moderate, High)** is worked out mainly from confirmed violations in the last `window_months`, weighted by
+  severity, plus one confirmed Critical case. Many complaints alone can only reach Moderate, never High. Limits are the
+  `bus_risk_rules` setting (proposals, not SPRPTA policy).
+- Drivers and conductors are listed only where the performance ledger ties a confirmed violation on this bus to a verified
+  person. Registering a complaint deducts nothing; points come only from the Level 2 outcome (unchanged, with its existing
+  duplicate-deduction protection).
+- No complainant details are returned.

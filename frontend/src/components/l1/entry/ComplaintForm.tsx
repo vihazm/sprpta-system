@@ -28,6 +28,7 @@ import {
   uploadAttachment,
 } from "./api";
 import { AdditionalDetails } from "./AdditionalDetails";
+import { BusHistoryPanel } from "./BusHistoryPanel";
 import { ClassificationSuggestion } from "./ClassificationSuggestion";
 import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
@@ -904,6 +905,7 @@ export function ComplaintForm({
               </span>
             </div>
           )}
+          {vehicle && <BusHistoryPanel number={vehicle.number} />}
           {vehicleMissing && (
             <Note tone="alert">
               No vehicle on record has that number. Check the number and try again. A missing record is added by the

@@ -584,3 +584,16 @@ def test_33_a_row_shows_the_points_deducted_and_a_short_list_keeps_the_true_rank
     # the filter takes numbers only, and it cannot reach a person of the other role
     assert client.get(f"{API}/leaderboard", params={"role": "driver", "person_ids": "1;drop"}).status_code == 422
     assert client.get(f"{API}/leaderboard", params={"role": "driver", "person_ids": str(k.id)}).json()["total"] == 0
+
+
+def test_34_a_buss_history_names_people_only_through_confirmed_ledger_events(client, db, s):
+    from app.services import bus_history_service
+
+    a, b, c_, d, k = standings(db, s, client)
+    db.expire_all()
+    history = bus_history_service.history(db, s.bus.vehicle_number)
+    assert history.found and history.confirmed_violations == 4
+    assert {(p.name, p.role, p.score) for p in history.people} == {
+        ("Anura", "driver", 90), ("Bimal", "driver", 90), ("Chamara", "driver", 80), ("Kumari", "conductor", 98),
+    }
+    assert all(p.name != "Dilan" for p in history.people)  # a clean driver with no confirmed violation is not listed

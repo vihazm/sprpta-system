@@ -164,3 +164,25 @@ export type RecommendationFields = {
   date: string; // yyyy-mm-dd
   personId: number | null;
 };
+
+// A bus's complaint history and risk overview (Level 1 registration page).
+export type HistoryPeriod = "7d" | "30d" | "90d" | "12m" | "all";
+export type BusHistory = {
+  found: boolean;
+  period: HistoryPeriod;
+  vehicleNumber: string | null;
+  routeName: string | null;
+  district: string | null;
+  total: number;
+  pending: number;
+  underInvestigation: number;
+  resolved: number;
+  rejected: number;
+  confirmedViolations: number;
+  unverified: number;
+  topCategory: string | null;
+  latestComplaint: string | null;
+  repeats: { category: string; count: number; days: number }[];
+  risk: { level: "low" | "moderate" | "high"; basis: string[]; note: string } | null;
+  people: { id: number; name: string; role: string; score: number; confirmed: number }[];
+};
