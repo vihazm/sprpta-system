@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Card, Chip, PillLink, muted } from "@/components/dashboard/ui";
+import { ComplaintTimeline } from "./ComplaintTimeline";
 import { SelectedBusDetails } from "@/components/l1/entry/SelectedBusDetails";
 import { ComplaintPerformanceImpact } from "@/components/l1/performance/ComplaintPerformanceImpact";
 import type { FormOptions, SavedComplaint } from "@/components/l1/entry/types";
 import { STATUS_TONE, statusLabel } from "@/components/l1/status";
-import { api } from "@/lib/api-client";
 
 const TABS = ["Overview", "Evidence", "Vehicle", "History"] as const;
 type Tab = (typeof TABS)[number];
@@ -20,18 +20,6 @@ function Item({ label, value }: { label: string; value: string | null | undefine
     </div>
   );
 }
-
-type HistoryEvent = {
-  id: number;
-  action: string;
-  occurred_at: string;
-  actor: string | null;
-  from_status: string | null;
-  to_status: string | null;
-  reason: string | null;
-};
-
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -48,19 +36,6 @@ const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round
 // can be continued. Only what the server returns is shown: Level 2 reasoning is never part of it.
 export function ComplaintDetails({ complaint, options }: { complaint: SavedComplaint; options?: FormOptions }) {
   const [tab, setTab] = useState<Tab>("Overview");
-  // The complaint's own audit events, read when the History tab is first opened.
-  const [history, setHistory] = useState<HistoryEvent[] | "error" | null>(null);
-  useEffect(() => {
-    if (tab !== "History" || history !== null) return;
-    let current = true;
-    (async () => {
-      const result = await api<{ items: HistoryEvent[] }>(`/api/l1/complaints/${complaint.id}/history`);
-      if (current) setHistory(result.ok ? result.data.items : "error");
-    })();
-    return () => {
-      current = false;
-    };
-  }, [tab, history, complaint.id]);
   const v = complaint.values;
   const label = statusLabel(complaint.status);
   const editable = complaint.status === "draft" || complaint.status === "incomplete";
@@ -194,26 +169,7 @@ export function ComplaintDetails({ complaint, options }: { complaint: SavedCompl
           </div>
         )}
 
-        {tab === "History" && (
-          <div className="flex flex-col gap-2">
-            <p className="m-0 text-[0.88rem] font-semibold">Current status: {label}</p>
-            {history === null && <p className={muted}>Loading history…</p>}
-            {history === "error" && <p className={muted}>The history could not be loaded.</p>}
-            {Array.isArray(history) && history.length === 0 && <p className={muted}>No events recorded yet.</p>}
-            {Array.isArray(history) && history.length > 0 && (
-              <ol className="m-0 flex list-none flex-col p-0">
-                {history.map((e) => (
-                  <li key={e.id} className="border-t border-[#EEF0F3] py-2 text-[0.86rem] first:border-t-0">
-                    <b>{e.action.replaceAll(".", " · ").replaceAll("_", " ")}</b>
-                    {e.from_status && e.to_status ? ` (${e.from_status} → ${e.to_status})` : ""}
-                    <span className={muted}> · {when(e.occurred_at)} · {e.actor ?? "System"}</span>
-                    {e.reason && <span className="block text-muted">{e.reason}</span>}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
-        )}
+        {tab === "History" && <ComplaintTimeline complaintId={complaint.id} statusLabel={label} />}
       </Card>
     </div>
   );

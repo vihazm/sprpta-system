@@ -189,6 +189,30 @@ class BusHistory(BaseModel):
     people: list[BusPerson] = []
 
 
+class TimelineStage(BaseModel):
+    key: str
+    label: str
+    at: str | None  # the recorded time; None while the stage has not happened
+    state: Literal["done", "current", "waiting", "skipped"]
+    note: str | None = None
+
+
+class TimelineEvent(BaseModel):
+    id: int
+    at: str
+    text: str
+    actor: str | None
+    reason: str | None
+
+
+class Timeline(BaseModel):
+    status: str
+    reference: str | None
+    paused: bool
+    stages: list[TimelineStage]
+    events: list[TimelineEvent]
+
+
 class FieldCheck(BaseModel):
     status: Literal["verified", "extracted", "review", "invalid", "missing"]  # green, blue, yellow, red, gray
     label: str

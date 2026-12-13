@@ -172,3 +172,11 @@ suggested, or a name that matches a registered person), **invalid** (red: bad mo
 district), **missing** (gray). There are **no confidence percentages**: nothing here is calibrated, so none is invented.
 Bus, route and district come only from the records. A name alone never links a driver or conductor. The panel disables
 Forward while a field is red; the server's own forward checks still apply.
+
+## Complaint tracking timeline (phase 5)
+
+`GET /api/l1/complaints/{id}/timeline` (Level 1, read-only) returns the stages the complaint has really reached (received,
+registered, forwarded, under investigation, escalated if it was, decision, action carried out, closed, or rejected with its
+reason) with the time recorded on the complaint, plus its audit events in plain words. A stage that has not happened has no
+time and is shown as "not yet"; nothing is estimated. While a complaint is incomplete the page says the time clock is
+paused. It replaces the History tab's raw list on the complaint details page. Level 2 reasoning is not part of it.

@@ -14,6 +14,7 @@ from app.schemas.l1_dashboard import ComplaintPage, ListFilter, ReferenceHit, Sc
 from app.schemas.l1_complaints import (
     BusHistory,
     FieldCheck,
+    Timeline,
     FieldCheckBody,
     RouteResolution,
     AttachmentOut,
@@ -35,6 +36,7 @@ from app.services import complaint_list_service as lists
 from app.schemas.l1_review import ForwardCheck, HistoryPage
 from app.services import complaint_history_service as history
 from app.services import bus_history_service
+from app.services import complaint_timeline_service as timeline_service
 from app.services import field_verification_service as field_verification
 from app.services import complaint_lookup_service as lookup
 from app.services import route_resolution_service as route_resolution
@@ -233,6 +235,15 @@ def complaint_history(
 ) -> HistoryPage:
     try:
         return history.history(db, user, complaint_id, page)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/{complaint_id}/timeline", response_model=Timeline)
+def complaint_timeline(complaint_id: ComplaintId, user: Principal = Depends(get_current_principal), db: Session = Depends(get_db)) -> Timeline:
+    """The stages the complaint has really reached and its recorded events (read-only)."""
+    try:
+        return timeline_service.timeline(db, user, complaint_id)
     except ComplaintError as exc:
         raise _fail(exc) from None
 
