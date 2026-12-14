@@ -39,7 +39,17 @@ export type EmailAnalysis = {
 
 export type ImageAnalysis = { file_name: string; size: number; warnings: string[]; analysis: Analysis };
 
-export type EngineStatus = { engine: string; text: boolean; email: boolean; image: boolean };
+export type VoiceAnalysis = {
+  file_name: string;
+  size: number;
+  duration_seconds: number | null;
+  language: string | null;
+  transcript: string;
+  warnings: string[];
+  analysis: Analysis;
+};
+
+export type EngineStatus = { engine: string; text: boolean; email: boolean; image: boolean; voice?: boolean };
 
 export const loadEngineStatus = () => api<EngineStatus>(`${BASE}/status`);
 export const analyzeText = (text: string) => api<Analysis>(`${BASE}/text`, { method: "POST", body: { text } });
@@ -49,6 +59,13 @@ export function analyzeEmail(source: { file?: File; raw?: string }) {
   if (source.file) body.append("file", source.file);
   else body.append("raw", source.raw ?? "");
   return api<EmailAnalysis>(`${BASE}/email`, { method: "POST", body });
+}
+
+export function analyzeVoice(file: File, consent: boolean) {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("consent", String(consent));
+  return api<VoiceAnalysis>(`${BASE}/voice`, { method: "POST", body });
 }
 
 export function analyzeImage(file: File) {

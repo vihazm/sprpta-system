@@ -192,3 +192,21 @@ target (the same due-date rule as the Level 2 board). Deadlines are the `l1_aler
 (`portal_soon_hours` 18, `portal_due_hours` 24, `incomplete_after_days` 7, `draft_after_days` 3, `forwarded_overdue`): proposals,
 not SPRPTA policy. The bell in the side panel shows the unread count, the 50 most urgent alerts (overdue first), a link to each
 complaint, mark as read and mark all as read; it refreshes every minute. An alert changes nothing about a complaint.
+
+## Voice complaints (phase 7)
+
+`POST /api/l1/analysis/voice` (Level 1, multipart `file` and `consent`) turns a recording into text with faster-whisper and then
+reads that text like a typed complaint. The officer checks the transcript, then uses "Analyze Extracted Text" (the same path
+as image text); nothing is saved by this call.
+
+- **Consent:** the caller must have agreed to be recorded; without `consent=true` nothing is read (422).
+- **Validation:** MP3, M4A, WAV, OGG or WebM by the file's own bytes (not its name), at most 25 MB, at most
+  `WHISPER_MAX_SECONDS` (600) long, and it must contain speech.
+- **Retention:** the recording is written to a temporary folder, read once and deleted, also on errors. Only the text the
+  officer analyses is kept, as the complaint's own text. The audit log records `voice.transcribe` with size, language and
+  length, never the audio or the words.
+- **Privacy:** recognition runs on this server; nothing is sent elsewhere and no model is downloaded at request time.
+- **Not set up yet on this machine:** the library (`pip install faster-whisper`) and a model already on disk are needed, and
+  `WHISPER_MODEL` must point to it (optional `WHISPER_DEVICE`, default cpu). Until then `/api/l1/analysis/status` reports
+  `voice_transcription: not_configured`, the screen says so, and the endpoint answers 503. Sinhala and Tamil accuracy has not
+  been measured here; the transcript always carries a warning that names, numbers and bus plates can be misheard.

@@ -7,6 +7,7 @@ import type { ComplaintFields, Option } from "@/components/l1/entry/types";
 import { notify } from "@/lib/notify";
 import {
   analyzeImage,
+  analyzeVoice,
   createEmailIntake,
   createTextIntake,
   loadEngineStatus,
@@ -16,11 +17,12 @@ import {
 } from "./api";
 import { EmailImportDialog } from "./EmailImportDialog";
 import { ImageComplaintUpload, imageProblem } from "./ImageComplaintUpload";
+import { VoiceComplaintInput, voiceProblem } from "./VoiceComplaintInput";
 import { OriginalSourceDrawer } from "./OriginalSourceDrawer";
 import { TextComplaintInput } from "./TextComplaintInput";
 
 export type Prefill = { id: number; values: Partial<ComplaintFields> };
-type Source = "Text" | "Image" | "Email";
+type Source = "Text" | "Image" | "Voice" | "Email";
 type Banner = { tone: "ok" | "warn" | "crit"; text: string; items?: string[] } | null;
 
 const FIELD_LABEL: Record<string, string> = {
@@ -78,6 +80,8 @@ export function IntakeWorkspace({
   const [text, setText] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [ocrText, setOcrText] = useState("");
+  const [voice, setVoice] = useState<File | null>(null);
+  const [consent, setConsent] = useState(false);
   const [mediumId, setMediumId] = useState<number | null>(null);
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [intake, setIntake] = useState<Intake | null>(null);
@@ -97,7 +101,7 @@ export function IntakeWorkspace({
     };
   }, []);
 
-  const hasInput = source === "Text" ? text.trim().length > 0 : source === "Image" ? image !== null : intake?.source_type === "email";
+  const hasInput = source === "Text" ? text.trim().length > 0 : source === "Image" ? image !== null : source === "Voice" ? voice !== null && consent : intake?.source_type === "email";
 
   function show(result: Intake) {
     setIntake(result);
@@ -145,6 +149,18 @@ export function IntakeWorkspace({
         const result = await reanalyzeIntake(intake.intake_id);
         return result.ok ? show(result.data) : fail(result.message, result.status);
       }
+      if (source === "Voice") {
+        if (engine && !engine.voice) {
+          return setBanner({ tone: "warn", text: "Voice transcription is unavailable on this server. Type the complaint, or enter the details manually." });
+        }
+        if (!consent) return setBanner({ tone: "crit", text: "Confirm that the caller agreed to be recorded." });
+        const problem = voice && voiceProblem(voice);
+        if (!voice || problem) return setBanner({ tone: "crit", text: problem ?? "Choose or record a recording first." });
+        const result = await analyzeVoice(voice, consent);
+        if (!result.ok) return fail(result.message, result.status);
+        setOcrText(result.data.transcript);
+        return setBanner({ tone: "warn", text: ["Text was heard in the recording. Check it against the recording below, then choose Analyze Extracted Text.", ...result.data.warnings].join(" ") });
+      }
       if (source === "Image") {
         if (engine && !engine.image) {
           return setBanner({ tone: "warn", text: "Automatic image reading is unavailable. You can attach the image and enter complaint details manually." });
@@ -178,6 +194,8 @@ export function IntakeWorkspace({
     setText("");
     setImage(null);
     setOcrText("");
+    setVoice(null);
+    setConsent(false);
     setIntake(null);
     setReadText("");
     setBanner(null);
@@ -193,23 +211,26 @@ export function IntakeWorkspace({
     <section aria-label="Complaint input" className="flex flex-col gap-4 rounded-[1rem] border border-[#E5E7EB] bg-white p-5">
       <div>
         <h2 className="m-0 text-[1.05rem] font-extrabold text-ink">Complaint input</h2>
-        <p className={muted}>Paste the complaint, upload an image or import an email, then choose Analyze Complaint. Or enter it manually.</p>
+        <p className={muted}>Paste the complaint, upload an image, add a voice recording or import an email, then choose Analyze Complaint. Or enter it manually.</p>
       </div>
 
       <div role="group" aria-label="Input method" className="flex gap-2 lg:hidden">
-        {(["Text", "Image", "Email"] as const).map((k) => (
+        {(["Text", "Image", "Voice", "Email"] as const).map((k) => (
           <button key={k} type="button" aria-pressed={source === k} onClick={() => setSource(k)} className={`focus-ring h-9 cursor-pointer rounded-full border-[1.5px] px-4 text-[0.8rem] font-bold ${source === k ? "border-crimson bg-crimson text-white" : "border-[#E5E7EB] bg-white"}`}>
             {k}
           </button>
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[3fr_1fr_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[3fr_1fr_1fr_1fr]">
         <div className={source === "Text" ? "" : "max-lg:hidden"}>
           <TextComplaintInput text={text} onText={(v) => { setText(v); setSource("Text"); }} mediums={mediums} mediumId={mediumId} onMedium={setMediumId} />
         </div>
         <div className={source === "Image" ? "" : "max-lg:hidden"}>
           <ImageComplaintUpload file={image} onFile={(f) => { setImage(f); setSource("Image"); }} available={engine ? engine.image : null} />
+        </div>
+        <div className={source === "Voice" ? "" : "max-lg:hidden"}>
+          <VoiceComplaintInput file={voice} onFile={(f) => { setVoice(f); setSource("Voice"); }} consent={consent} onConsent={setConsent} available={engine ? !!engine.voice : null} />
         </div>
         <div className={`flex flex-col gap-2 ${source === "Email" ? "" : "max-lg:hidden"}`}>
           <p className="m-0 text-[0.88rem] font-extrabold text-ink">Email complaint</p>
@@ -240,9 +261,9 @@ export function IntakeWorkspace({
         {intake && <button type="button" onClick={() => setDrawer(true)} className={`${small} ml-auto`}>View Original Source</button>}
       </div>
 
-      {source === "Image" && ocrText && (
+      {(source === "Image" || source === "Voice") && ocrText && (
         <div className="flex flex-col gap-2">
-          <label htmlFor="ocr-text" className="text-[0.8rem] font-bold text-ink">Text read from the image (correct it if needed)</label>
+          <label htmlFor="ocr-text" className="text-[0.8rem] font-bold text-ink">{source === "Voice" ? "Text heard in the recording (check it and correct it if needed)" : "Text read from the image (correct it if needed)"}</label>
           <textarea id="ocr-text" value={ocrText} onChange={(e) => setOcrText(e.target.value)} className={`${textareaClass} !h-[7rem]`} />
           <div>
             <PillButton disabled={!ocrText.trim() || busy} onClick={() => { setBusy(true); void analyzeTextSource(ocrText).finally(() => setBusy(false)); }}>Analyze Extracted Text</PillButton>

@@ -10,11 +10,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import error, require_roles
+from app.api.deps import error, get_current_principal, require_roles
 from app.db.session import get_db
-from app.schemas.l1_analysis import Analysis, EmailAnalysis, ImageAnalysis, TextBody
+from app.schemas.l1_analysis import Analysis, EmailAnalysis, ImageAnalysis, TextBody, VoiceAnalysis
 from app.services import complaint_analysis_service as analysis
-from app.services import llm_extractor
+from app.services import audit_service, llm_extractor
+from app.services import voice_transcription_service as voice
+from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
 
 
@@ -55,10 +57,12 @@ def engine_status() -> dict:
         "text": True,
         "email": True,
         "image": ocr,
+        "voice": voice.available(),
         "capabilities": {
             "text": "available",
             "email": "available",
             "image_ocr": "available" if ocr else "not_configured",
+            "voice_transcription": "available" if voice.available() else "not_configured",
             "llm_extraction": llm_extractor.availability(),
             "ml_classifier": classifier,
             "semantic_duplicates": "not_configured",  # needs the pgvector extension and an embedding model
@@ -91,6 +95,34 @@ async def analyze_email(
         return analysis.analyze_email(db, data)
     except ComplaintError as exc:
         raise _fail(exc) from None
+
+
+@router.post("/voice", response_model=VoiceAnalysis)
+async def analyze_voice(
+    file: UploadFile = File(),
+    consent: Annotated[bool, Form()] = False,
+    user: Principal = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+) -> VoiceAnalysis:
+    """A recording read into text and then analysed like typed text. The recording is not stored; nothing is saved here."""
+    data = await _read(file, voice.MAX_AUDIO_BYTES)
+    try:
+        result = voice.transcribe(data, consent=consent)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+    audit_service.record(
+        db, user, action="voice.transcribe", entity_type="voice_transcription", entity_id=None,
+        details={"bytes": len(data), "language": result.language, "seconds": round(result.duration or 0), "consent": True},
+    )
+    db.commit()
+    try:
+        read = analysis.analyze_text(db, result.text)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+    return VoiceAnalysis(
+        file_name=(file.filename or "recording")[:200], size=len(data), duration_seconds=result.duration,
+        language=result.language, transcript=result.text, warnings=result.warnings, analysis=read,
+    )
 
 
 @router.post("/image", response_model=ImageAnalysis)

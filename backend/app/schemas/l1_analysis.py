@@ -73,6 +73,16 @@ class EmailAnalysis(BaseModel):
     analysis: Analysis
 
 
+class VoiceAnalysis(BaseModel):
+    file_name: str
+    size: int
+    duration_seconds: float | None
+    language: str | None  # as recognised: si, ta, en, ...
+    transcript: str  # to be checked by the officer, never trusted
+    warnings: list[str] = []
+    analysis: Analysis
+
+
 class ImageAnalysis(BaseModel):
     file_name: str
     size: int
