@@ -74,6 +74,10 @@ EXPECTED_COLUMNS = {
         "target_type_id",  # added by migration 0007: who the complaint is against
         "complainant_type", "bus_verification", "synthetic_batch_id",  # added by migration 0009
         "withdrawn_at",  # added by migration 0011: a portal complaint its complainant deleted
+        # added by migration 0013: details the complainant reported that no record confirms
+        "reported_driver_name", "reported_conductor_name", "reported_owner_name", "reported_route_number",
+        "reported_route_name", "reported_origin", "reported_destination", "reported_ticket_number", "reported_notes",
+        "reported_fare",
     ],
     "complaint_attachments": [
         "id", "complaint_id", "file_name", "storage_path", "mime_type", "size_bytes", "description",

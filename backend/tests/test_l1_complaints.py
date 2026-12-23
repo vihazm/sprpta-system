@@ -633,3 +633,22 @@ def test_forward_check_agrees_with_forward(client, db, lists):
     assert client.get(f"{URL}/{saved['id']}/forward-check").json() == []
     assert client.post(f"{URL}/{saved['id']}/forward").status_code == 200
     assert client.get(f"{URL}/{saved['id']}/forward-check").json() == ["This complaint has already left Level 1."]
+
+
+# ---------------------------------------------------------------- reported details
+
+
+def test_reported_details_are_stored_and_change_nothing_else(client, db, lists):
+    people = len(db.scalars(select(Person)).all())
+    saved = new_draft(client, lists, reported={"driver_name": "  Saman  ", "fare": "120.50", "notes": " "})
+
+    assert saved["reported"]["driver_name"] == "Saman"
+    assert saved["reported"]["fare"] == "120.50"
+    assert saved["reported"]["notes"] is None
+    assert saved["subject_person_id"] is None
+    assert len(db.scalars(select(Person)).all()) == people
+    assert client.post(f"{URL}/{saved['id']}/forward").status_code == 200
+
+
+def test_reported_fare_cannot_be_negative(client, lists):
+    assert client.post(URL, json=form(lists, reported={"fare": -1})).status_code == 422

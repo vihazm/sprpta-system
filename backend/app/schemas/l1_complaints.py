@@ -1,6 +1,7 @@
 """Request and response shapes of the Level 1 complaint form (Quick entry, UC-L1-01 to UC-L1-10)."""
 
 from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
@@ -13,6 +14,21 @@ Text = Annotated[str, NoNul]
 
 
 # ---------------------------------------------------------------- the form
+
+
+class ReportedDetails(BaseModel):
+    """What the complainant said that the records do not confirm. All optional, none of it is checked or matched."""
+
+    driver_name: Text | None = Field(default=None, max_length=120)
+    conductor_name: Text | None = Field(default=None, max_length=120)
+    owner_name: Text | None = Field(default=None, max_length=120)
+    route_number: Text | None = Field(default=None, max_length=20)
+    route_name: Text | None = Field(default=None, max_length=120)
+    origin: Text | None = Field(default=None, max_length=120)
+    destination: Text | None = Field(default=None, max_length=120)
+    fare: Decimal | None = Field(default=None, ge=0, le=1_000_000, decimal_places=2)
+    ticket_number: Text | None = Field(default=None, max_length=40)
+    notes: Text | None = Field(default=None, max_length=1000)
 
 
 class ComplaintForm(BaseModel):
@@ -50,6 +66,7 @@ class ComplaintForm(BaseModel):
     severity_id: Id | None = None
     subject: Text | None = Field(default=None, max_length=200)
     description: Text | None = Field(default=None, max_length=5000)
+    reported: ReportedDetails = Field(default_factory=ReportedDetails)
 
 
 class RejectBody(BaseModel):
@@ -197,6 +214,7 @@ class ComplaintOut(BaseModel):
     severity_id: int | None
     subject: str | None
     description: str | None
+    reported: ReportedDetails
     area_id: int | None
     area_name: str | None
     assigned_l2_name: str | None

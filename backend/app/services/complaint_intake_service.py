@@ -44,6 +44,7 @@ from app.schemas.l1_complaints import (
     DuplicateCandidate,
     DutySnapshotOut,
     RejectBody,
+    ReportedDetails,
 )
 from app.services import audit_service, messaging_service
 from app.services import complaint_lookup_service as lookup
@@ -142,6 +143,7 @@ def _out(db: Session, complaint: Complaint) -> ComplaintOut:
         severity_id=complaint.severity_id,
         subject=complaint.subject,
         description=complaint.description,
+        reported=ReportedDetails(**{name: getattr(complaint, f"reported_{name}") for name in ReportedDetails.model_fields}),
         area_id=complaint.area_id,
         area_name=area.name if area else None,
         assigned_l2_name=officer.full_name if officer else None,
@@ -317,6 +319,8 @@ def _apply_form(db: Session, principal: Principal, complaint: Complaint, data: C
     complaint.severity_id = data.severity_id
     complaint.subject = _clean(data.subject)
     complaint.description = _clean(data.description)
+    for name, value in data.reported:
+        setattr(complaint, f"reported_{name}", _clean(value) if isinstance(value, str) else value)
 
     number = _clean(data.vehicle_number)
     snapshot = _snapshot_of(db, complaint)
