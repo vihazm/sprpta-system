@@ -10,6 +10,7 @@ from app.core.enums import ComplaintStatus, PersonType
 from app.db.session import get_db
 from app.schemas.admin_users import MAX_ID, NoNul
 from app.schemas.l1_bus_history import BusHistory, Period
+from app.schemas.l1_complaint_view import ComplaintView
 from app.schemas.l1_dashboard import ComplaintPage, ListFilter, ReferenceHit, Scope, TargetFilter
 from app.schemas.l1_complaints import (
     AttachmentOut,
@@ -31,6 +32,7 @@ from app.services import complaint_attachment_service as attachments
 from app.services import complaint_intake_service as intake
 from app.services import complaint_list_service as lists
 from app.services import complaint_lookup_service as lookup
+from app.services import complaint_view_service as complaint_view
 from app.services import intake_service as intakes
 from app.services import priority_service as priority
 from app.services.auth_service import Principal
@@ -164,6 +166,14 @@ def create_draft(
 def get_complaint(complaint_id: ComplaintId, db: Session = Depends(get_db)) -> ComplaintOut:
     try:
         return intake.get_complaint(db, complaint_id)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/{complaint_id}/details", response_model=ComplaintView)
+def complaint_details(complaint_id: ComplaintId, db: Session = Depends(get_db)) -> ComplaintView:
+    try:
+        return complaint_view.view(db, complaint_id)
     except ComplaintError as exc:
         raise _fail(exc) from None
 
