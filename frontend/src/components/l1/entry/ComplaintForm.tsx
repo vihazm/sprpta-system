@@ -31,6 +31,8 @@ import {
 import { ComplaintReader } from "./ComplaintReader";
 import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
+import { FieldCheck } from "./FieldCheck";
+import { fieldChecks } from "./field-checks";
 import { ForwardPreview } from "./ForwardPreview";
 import { PriorityHint } from "./PriorityHint";
 import { BusHistory } from "./BusHistory";
@@ -591,6 +593,15 @@ export function ComplaintForm({
       c.targetIds.includes(values.targetId) ||
       c.id === values.categoryId,
   );
+  const checks = fieldChecks({
+    values,
+    vehicle,
+    vehicleMissing,
+    busVerification: saved?.busVerification ?? null,
+    options,
+    started: saved !== null,
+    today: today(),
+  });
   const severityFor = (name: string) => SEVERITY_COLOR[name.toLowerCase() as Severity];
   const done = [
     values.anonymous || values.name.trim() !== "",
@@ -685,6 +696,7 @@ export function ComplaintForm({
                   </span>
                 )}
               </div>
+              <FieldCheck check={checks.vehicleNumber} />
             </Field>
             <Field label="Incident date *" htmlFor="c-date">
               <input
@@ -694,6 +706,7 @@ export function ComplaintForm({
                 value={values.date}
                 onChange={(e) => set("date", e.target.value)}
               />
+              <FieldCheck check={checks.date} />
             </Field>
           </div>
           <div className="grid gap-3.5 sm:grid-cols-3">
@@ -711,6 +724,7 @@ export function ComplaintForm({
                   </option>
                 ))}
               </select>
+              <FieldCheck check={checks.routeId} />
             </Field>
             <Field label="Area" htmlFor="c-area">
               <input
@@ -827,6 +841,7 @@ export function ComplaintForm({
               disabled={values.anonymous}
               onChange={(e) => set("name", e.target.value)}
             />
+            <FieldCheck check={checks.name} />
           </Field>
           <label className="flex items-center gap-2 text-[0.75rem] text-slate-600">
             <input
@@ -884,6 +899,7 @@ export function ComplaintForm({
           defaultValue={medium}
           onChange={([name]) => set("mediumId", options.mediums.find((m) => m.name === name)?.id ?? null)}
         />
+        <FieldCheck check={checks.mediumId} />
       </Field>
     </>
   );
@@ -900,6 +916,7 @@ export function ComplaintForm({
         onTarget={chooseTarget}
         onPerson={(person) => setValues((v) => ({ ...v, personId: person.id, personName: person.name }))}
       />
+      <FieldCheck check={checks.targetId} />
       <div className="grid gap-3.5 sm:grid-cols-3">
         <Field label="Subject *" htmlFor="c-subject">
           <input
@@ -909,6 +926,7 @@ export function ComplaintForm({
             onChange={(e) => set("subject", e.target.value)}
             onBlur={() => findDuplicates()}
           />
+          <FieldCheck check={checks.subject} />
         </Field>
         <Field label="Issue category *" htmlFor="c-category">
           <select
@@ -924,6 +942,7 @@ export function ComplaintForm({
               </option>
             ))}
           </select>
+          <FieldCheck check={checks.categoryId} />
         </Field>
         <Field label="Incident time" htmlFor="c-time">
           <input
@@ -960,6 +979,7 @@ export function ComplaintForm({
           Forward by: {options.severities.map((s) => `${s.name} ${forwardBy(s.forwardDays)}`).join(" · ")}. The clock
           starts at registration.
         </p>
+        <FieldCheck check={checks.severityId} />
         <PriorityHint values={values} onUse={(severityId) => set("severityId", severityId)} />
       </Field>
       <Field label="Complaint description *" htmlFor="c-description">
@@ -969,6 +989,7 @@ export function ComplaintForm({
           value={values.description}
           onChange={(e) => set("description", e.target.value)}
         />
+        <FieldCheck check={checks.description} />
       </Field>
       <ReportedDetailsFields value={values.reported} onChange={(reported) => set("reported", reported)} />
     </>
