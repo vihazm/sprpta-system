@@ -247,7 +247,9 @@ export function ComplaintsList({
                 <td>{c.area ?? "–"}</td>
                 <td>
                   <div className="flex justify-end">
-                    <PillLink href={`/l1/new-complaint?id=${c.id}`}>{c.editable ? "Open" : "View details"}</PillLink>
+                    <PillLink href={c.editable ? `/l1/new-complaint?id=${c.id}` : `/l1/complaints/${c.id}`}>
+                      {c.editable ? "Open" : "View details"}
+                    </PillLink>
                   </div>
                 </td>
               </tr>

@@ -5,6 +5,7 @@ written to audit_log. The checks below are a second line of defence.
 """
 
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Interval,
+    Numeric,
     Text,
     Time,
     UniqueConstraint,
@@ -81,6 +83,7 @@ class Complaint(Base):
         ),
         # Only a portal complaint still waiting for Level 1's first check can be withdrawn by its complainant.
         CheckConstraint("withdrawn_at IS NULL OR status = 'submitted'", name="withdrawn_only_while_submitted"),
+        CheckConstraint("reported_fare >= 0", name="reported_fare_not_negative"),
         # A retried save of the same new complaint must not create a second one (see create_draft).
         Index(
             "uq_complaints_entered_by_client_request",
@@ -165,6 +168,18 @@ class Complaint(Base):
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     paused_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # set while Incomplete
     paused_total: Mapped[timedelta] = mapped_column(Interval, server_default=text("interval '0'"))
+    # What the complainant reported that the records do not confirm. Stored as given: never matched to a person,
+    # vehicle or route, and no rule reads it.
+    reported_driver_name: Mapped[str | None] = mapped_column(Text)
+    reported_conductor_name: Mapped[str | None] = mapped_column(Text)
+    reported_owner_name: Mapped[str | None] = mapped_column(Text)
+    reported_route_number: Mapped[str | None] = mapped_column(Text)
+    reported_route_name: Mapped[str | None] = mapped_column(Text)
+    reported_origin: Mapped[str | None] = mapped_column(Text)
+    reported_destination: Mapped[str | None] = mapped_column(Text)
+    reported_fare: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    reported_ticket_number: Mapped[str | None] = mapped_column(Text)
+    reported_notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

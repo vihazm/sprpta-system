@@ -13,6 +13,7 @@ import type {
   PersonType,
   RecommendationFields,
   RejectionType,
+  ReportedDetails,
   SavedComplaint,
   TargetCode,
   VehicleRecord,
@@ -34,6 +35,7 @@ export type ApiVehicle = {
   owner_name: string | null;
   owner_person_id: number | null;
   past_complaints: number;
+  permit_route_ids: number[];
 };
 
 type ApiAttachment = { id: number; file_name: string; size_bytes: number };
@@ -80,6 +82,49 @@ function toDuty(d: ApiDuty): BusRecord {
   };
 }
 
+type ApiReported = {
+  driver_name: string | null;
+  conductor_name: string | null;
+  owner_name: string | null;
+  route_number: string | null;
+  route_name: string | null;
+  origin: string | null;
+  destination: string | null;
+  fare: string | null;
+  ticket_number: string | null;
+  notes: string | null;
+};
+
+function toReported(r: ApiReported): ReportedDetails {
+  return {
+    driverName: r.driver_name ?? "",
+    conductorName: r.conductor_name ?? "",
+    ownerName: r.owner_name ?? "",
+    routeNumber: r.route_number ?? "",
+    routeName: r.route_name ?? "",
+    origin: r.origin ?? "",
+    destination: r.destination ?? "",
+    fare: r.fare ?? "",
+    ticketNumber: r.ticket_number ?? "",
+    notes: r.notes ?? "",
+  };
+}
+
+function reportedBody(r: ReportedDetails): ApiReported {
+  return {
+    driver_name: blankToNull(r.driverName),
+    conductor_name: blankToNull(r.conductorName),
+    owner_name: blankToNull(r.ownerName),
+    route_number: blankToNull(r.routeNumber),
+    route_name: blankToNull(r.routeName),
+    origin: blankToNull(r.origin),
+    destination: blankToNull(r.destination),
+    fare: blankToNull(r.fare),
+    ticket_number: blankToNull(r.ticketNumber),
+    notes: blankToNull(r.notes),
+  };
+}
+
 type ApiComplaint = {
   id: number;
   reference_number: string | null;
@@ -111,6 +156,7 @@ type ApiComplaint = {
   severity_id: number | null;
   subject: string | null;
   description: string | null;
+  reported: ApiReported;
   area_name: string | null;
   assigned_l2_name: string | null;
   attachments: ApiAttachment[];
@@ -131,6 +177,7 @@ export function toVehicle(v: ApiVehicle): VehicleRecord {
     owner: v.owner_name,
     ownerId: v.owner_person_id,
     pastComplaints: v.past_complaints,
+    permitRouteIds: v.permit_route_ids,
   };
 }
 
@@ -167,6 +214,7 @@ function toComplaint(c: ApiComplaint): SavedComplaint {
       severityId: c.severity_id,
       subject: c.subject ?? "",
       description: c.description ?? "",
+      reported: toReported(c.reported),
     },
     vehicle: c.vehicle ? toVehicle(c.vehicle) : null,
     duty: c.duty ? toDuty(c.duty) : null,
@@ -205,6 +253,7 @@ function toBody(f: ComplaintFields) {
     severity_id: f.severityId,
     subject: blankToNull(f.subject),
     description: blankToNull(f.description),
+    reported: reportedBody(f.reported),
   };
 }
 
@@ -235,6 +284,26 @@ export async function lookupVehicle(number: string) {
 export async function lookupPermit(number: string) {
   const result = await api<ApiVehicle>(`${COMPLAINTS}/lookup/permit?${new URLSearchParams({ number })}`);
   return mapData(result, toVehicle);
+}
+
+export type HistoryPeriod = "7d" | "30d" | "90d" | "12m" | "all";
+
+export type BusHistoryRecord = {
+  total: number;
+  by_status: { status: "incomplete" | "forwarded" | "rejected"; count: number }[];
+  confirmed: number;
+  unconfirmed: number;
+  top_category: string | null;
+  latest_date: string | null;
+  repeated_categories: string[];
+  risk: "Low" | "Moderate" | "High";
+  risk_reason: string;
+};
+
+export function loadBusHistory(number: string, period: HistoryPeriod, excludeId?: number) {
+  const params = new URLSearchParams({ number, period });
+  if (excludeId) params.set("exclude_id", String(excludeId));
+  return api<BusHistoryRecord>(`${COMPLAINTS}/lookup/bus-history?${params}`);
 }
 
 export async function searchPeople(search: string, type?: PersonType) {
@@ -272,6 +341,20 @@ export async function forwardComplaint(id: number) {
   return mapData(await api<ApiComplaint>(`${COMPLAINTS}/${id}/forward`, { method: "POST" }), toComplaint);
 }
 
+/** What still blocks forwarding; nothing is changed. */
+export function checkForward(id: number) {
+  return api<string[]>(`${COMPLAINTS}/${id}/forward-check`);
+}
+
+export type PrioritySuggestion = { severity_id: number; severity: string; reason: string; urgent: boolean };
+
+export function suggestPriority(fields: ComplaintFields) {
+  return api<PrioritySuggestion | null>(`${COMPLAINTS}/priority-suggestion`, {
+    method: "POST",
+    body: { subject: fields.subject, description: fields.description, category_id: fields.categoryId },
+  });
+}
+
 export async function rejectComplaint(
   id: number,
   rejection: { type: RejectionType; reason: string; earlierReference: string },
@@ -294,6 +377,7 @@ type ApiCandidate = {
   reference_number: string;
   subject: string | null;
   match: number;
+  reasons: string[];
   link_type: DuplicateChoice | null;
   must_decide: boolean;
 };
@@ -304,6 +388,7 @@ function toCandidates(candidates: ApiCandidate[]): DuplicateCandidate[] {
     reference: c.reference_number,
     subject: c.subject,
     match: c.match,
+    reasons: c.reasons,
     choice: c.link_type,
     mustDecide: c.must_decide,
   }));
@@ -331,6 +416,51 @@ export async function uploadAttachment(id: number, file: File) {
 
 export function removeAttachment(id: number, attachmentId: number) {
   return api<null>(`${COMPLAINTS}/${id}/attachments/${attachmentId}`, { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------- the complaint reader
+
+const INTAKE = "/api/l1/intake";
+
+export type ReaderSource = "text" | "photo";
+export type Capabilities = { photo_languages: string[]; model: boolean };
+export type ReadingSummary = { id: number; source_type: ReaderSource | "email"; preview: string; created_at: string };
+export type Reading = {
+  id: number;
+  source_type: ReaderSource | "email";
+  received_on: string;
+  original_text: string;
+  attachment_names: string[];
+  version: number;
+  reader: "pattern" | "model";
+  fields: Record<string, string | number>;
+};
+
+export const loadCapabilities = () => api<Capabilities>(`${INTAKE}/capabilities`);
+export const loadWaitingReadings = () => api<ReadingSummary[]>(INTAKE);
+export const loadReading = (id: number) => api<Reading>(`${INTAKE}/${id}`);
+export const readAgain = (id: number) => api<Reading>(`${INTAKE}/${id}/reanalyze`, { method: "POST" });
+
+export function readText(text: string, source: ReaderSource) {
+  return api<Reading>(`${INTAKE}/text`, { method: "POST", body: { text, source } });
+}
+
+export function readEmail(email: File | string) {
+  const body = new FormData();
+  // A pasted email goes as a file too: a plain form field has a much smaller size limit.
+  body.append("file", typeof email === "string" ? new File([email], "pasted.eml") : email);
+  return api<Reading>(`${INTAKE}/email`, { method: "POST", body });
+}
+
+/** The words in a photo, for the officer to check. */
+export function readPhoto(file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return api<{ text: string }>(`${INTAKE}/photo`, { method: "POST", body });
+}
+
+export function linkReading(id: number, complaintId: number) {
+  return api<null>(`${INTAKE}/${id}/link`, { method: "POST", body: { complaint_id: complaintId } });
 }
 
 // ---------------------------------------------------------------- recommendation

@@ -14,9 +14,11 @@ import type { TripDetails } from "@/components/l1/lookup/types";
 import { notify } from "@/lib/notify";
 import { validateIdentifier } from "@/lib/validators";
 import {
+  checkForward,
   decideDuplicate,
   forwardComplaint,
   keepIncomplete,
+  linkReading,
   loadComplaint,
   loadDuplicates,
   loadOptions,
@@ -26,9 +28,16 @@ import {
   saveComplaint,
   uploadAttachment,
 } from "./api";
+import { ComplaintReader } from "./ComplaintReader";
 import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
+import { FieldCheck } from "./FieldCheck";
+import { fieldChecks } from "./field-checks";
+import { ForwardPreview } from "./ForwardPreview";
+import { PriorityHint } from "./PriorityHint";
+import { BusHistory } from "./BusHistory";
 import { RejectPanel } from "./RejectPanel";
+import { NOTHING_REPORTED, ReportedDetailsFields, ReportedSummary } from "./ReportedDetailsFields";
 import { SelectedBusDetails } from "./SelectedBusDetails";
 import type {
   BusRecord,
@@ -78,6 +87,7 @@ const blank: ComplaintFields = {
   severityId: null,
   subject: "",
   description: "",
+  reported: NOTHING_REPORTED,
 };
 
 function Step({ children }: { children: string }) {
@@ -142,11 +152,14 @@ export function ComplaintForm({
   const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState<SavedComplaint | null>(null);
+  // The forward preview, kept with the values it was worked out for so that an edit hides it.
+  const [preview, setPreview] = useState<{ of: ComplaintFields; blockers: string[] } | null>(null);
   const [touched, setTouched] = useState({ mobile: false, email: false });
   const [formKey, setFormKey] = useState(0); // remounts the choice buttons after a reset or a load
   const saving = useRef<Promise<SavedComplaint | null> | null>(null);
   const requestId = useRef<string | null>(null); // one key per new complaint, so a retried save cannot make a second
   const acting = useRef(false); // one action at a time, so a double click or a retry cannot send it twice
+  const readingId = useRef<number | null>(null); // the reading the form was filled from, until a save links it
   const filePicker = useRef<HTMLInputElement>(null);
   const vehicleBox = useRef<HTMLInputElement>(null);
 
@@ -252,6 +265,16 @@ export function ComplaintForm({
 
   // ---------------------------------------------------------------- records and saving
 
+  // The route the form should hold for this bus: its permit's route when there is exactly one, otherwise whatever
+  // is chosen already if it suits the bus. With several permits the officer chooses. The area is never set here.
+  function routeFor(found: VehicleRecord, current: number | null): number | null {
+    const suits = options?.routes.some(
+      (r) => r.id === current && (r.areaId === null || r.areaId === found.areaId || found.permitRouteIds.includes(r.id)),
+    );
+    if (current !== null && suits) return current;
+    return found.permitRouteIds.length === 1 ? found.permitRouteIds[0] : null;
+  }
+
   async function checkVehicle() {
     const number = values.vehicleNumber.trim();
     if (!number || vehicle) return; // already looked up; typing in the box clears it
@@ -262,11 +285,20 @@ export function ComplaintForm({
     if (!result.ok && result.status !== 404) fail("Could not check the vehicle", result);
     if (result.ok) {
       setTransport(result.data.type === "trishaw" ? "Trishaw" : "Bus");
-      const area = result.data.areaId;
-      const routeOk = options?.routes.some((r) => r.id === values.routeId && (r.areaId === null || r.areaId === area));
-      if (!routeOk) set("routeId", null);
+      setValues((v) => ({ ...v, routeId: routeFor(result.data, v.routeId) }));
       void findDuplicates(true);
     }
+  }
+
+  // Takes what the reader filled in. A bus number is looked up as if it had been typed.
+  async function fillFromReading(next: ComplaintFields, id: number) {
+    readingId.current = id;
+    setValues(next);
+    if (next.vehicleNumber === values.vehicleNumber) return;
+    const found = await lookupVehicle(next.vehicleNumber);
+    setVehicle(found.ok ? found.data : null);
+    setVehicleMissing(!found.ok && found.status === 404);
+    if (found.ok) setValues((v) => ({ ...v, routeId: routeFor(found.data, v.routeId) }));
   }
 
   // Saves the form as a draft, or updates the saved one. Quiet saves stay silent when the form is not valid yet.
@@ -280,6 +312,12 @@ export function ComplaintForm({
           return null;
         }
         setSaved(result.data);
+        const reading = readingId.current;
+        if (reading !== null && (result.data.status === "draft" || result.data.status === "incomplete")) {
+          readingId.current = null;
+          const linked = await linkReading(reading, result.data.id);
+          if (!linked.ok) fail("The complaint is saved, but the reading was not linked to it", linked);
+        }
         return result.data;
       })().finally(() => {
         saving.current = null;
@@ -316,6 +354,7 @@ export function ComplaintForm({
     const result = await decideDuplicate(saved.id, candidateId, choice);
     if (!result.ok) return fail("Could not save the choice", result);
     setCandidates(result.data);
+    setPreview(null);
   }
 
   async function attach(file: File) {
@@ -415,6 +454,18 @@ export function ComplaintForm({
     });
   }
 
+  async function previewForward() {
+    if (!valid()) return;
+    await once(async () => {
+      const complaint = await ensureSaved();
+      if (!complaint) return;
+      const [check, found] = await Promise.all([checkForward(complaint.id), loadDuplicates(complaint.id)]);
+      if (found.ok) setCandidates(found.data);
+      if (!check.ok) return fail("Could not check the complaint", check);
+      setPreview({ of: values, blockers: check.data });
+    });
+  }
+
   async function forward() {
     if (!valid()) return;
     if (values.targetId === null) {
@@ -454,6 +505,7 @@ export function ComplaintForm({
     setFinished(null);
     setRecord(null);
     requestId.current = null;
+    readingId.current = null;
     setLookupOpen(false);
     setTransport("Bus");
     setTouched({ mobile: false, email: false });
@@ -478,6 +530,7 @@ export function ComplaintForm({
           Against <b>{saved.targetName ?? "not classified"}</b>
           {saved.values.personName && <> · {saved.values.personName}</>} · Issue <b>{saved.categoryName ?? "none"}</b>
         </p>
+        <ReportedSummary value={saved.values.reported} />
         {saved.duty ? (
           <SelectedBusDetails record={saved.duty} heading="Selected bus · saved with this complaint" />
         ) : (
@@ -525,7 +578,12 @@ export function ComplaintForm({
   }
 
   const places = options.routes.filter(
-    (r) => !vehicle || r.areaId === null || r.areaId === vehicle.areaId || r.id === values.routeId,
+    (r) =>
+      !vehicle ||
+      r.areaId === null ||
+      r.areaId === vehicle.areaId ||
+      r.id === values.routeId ||
+      vehicle.permitRouteIds.includes(r.id),
   );
   // A category with no approved targets is open to all; otherwise it shows only under its targets.
   const categories = options.categories.filter(
@@ -535,6 +593,15 @@ export function ComplaintForm({
       c.targetIds.includes(values.targetId) ||
       c.id === values.categoryId,
   );
+  const checks = fieldChecks({
+    values,
+    vehicle,
+    vehicleMissing,
+    busVerification: saved?.busVerification ?? null,
+    options,
+    started: saved !== null,
+    today: today(),
+  });
   const severityFor = (name: string) => SEVERITY_COLOR[name.toLowerCase() as Severity];
   const done = [
     values.anonymous || values.name.trim() !== "",
@@ -587,7 +654,10 @@ export function ComplaintForm({
         </div>
       )}
       {record ? (
-        <SelectedBusDetails record={record} busy={busy} onChange={clearBus} onSearch={() => setLookupOpen(true)} />
+        <>
+          <SelectedBusDetails record={record} busy={busy} onChange={clearBus} onSearch={() => setLookupOpen(true)} />
+          <BusHistory key={record.busNumber} number={record.busNumber} excludeId={saved?.id} />
+        </>
       ) : (
         <>
           <div className="grid gap-3.5 sm:grid-cols-3">
@@ -626,6 +696,7 @@ export function ComplaintForm({
                   </span>
                 )}
               </div>
+              <FieldCheck check={checks.vehicleNumber} />
             </Field>
             <Field label="Incident date *" htmlFor="c-date">
               <input
@@ -635,6 +706,7 @@ export function ComplaintForm({
                 value={values.date}
                 onChange={(e) => set("date", e.target.value)}
               />
+              <FieldCheck check={checks.date} />
             </Field>
           </div>
           <div className="grid gap-3.5 sm:grid-cols-3">
@@ -652,6 +724,7 @@ export function ComplaintForm({
                   </option>
                 ))}
               </select>
+              <FieldCheck check={checks.routeId} />
             </Field>
             <Field label="Area" htmlFor="c-area">
               <input
@@ -711,6 +784,7 @@ export function ComplaintForm({
               </span>
             </div>
           )}
+          {vehicle && <BusHistory key={vehicle.id} number={vehicle.number} excludeId={saved?.id} />}
           {vehicleMissing && (
             <Note tone="alert">
               No vehicle on record has that number. Check the number and try again. A missing record is added by the
@@ -767,6 +841,7 @@ export function ComplaintForm({
               disabled={values.anonymous}
               onChange={(e) => set("name", e.target.value)}
             />
+            <FieldCheck check={checks.name} />
           </Field>
           <label className="flex items-center gap-2 text-[0.75rem] text-slate-600">
             <input
@@ -824,6 +899,7 @@ export function ComplaintForm({
           defaultValue={medium}
           onChange={([name]) => set("mediumId", options.mediums.find((m) => m.name === name)?.id ?? null)}
         />
+        <FieldCheck check={checks.mediumId} />
       </Field>
     </>
   );
@@ -840,6 +916,7 @@ export function ComplaintForm({
         onTarget={chooseTarget}
         onPerson={(person) => setValues((v) => ({ ...v, personId: person.id, personName: person.name }))}
       />
+      <FieldCheck check={checks.targetId} />
       <div className="grid gap-3.5 sm:grid-cols-3">
         <Field label="Subject *" htmlFor="c-subject">
           <input
@@ -849,6 +926,7 @@ export function ComplaintForm({
             onChange={(e) => set("subject", e.target.value)}
             onBlur={() => findDuplicates()}
           />
+          <FieldCheck check={checks.subject} />
         </Field>
         <Field label="Issue category *" htmlFor="c-category">
           <select
@@ -864,6 +942,7 @@ export function ComplaintForm({
               </option>
             ))}
           </select>
+          <FieldCheck check={checks.categoryId} />
         </Field>
         <Field label="Incident time" htmlFor="c-time">
           <input
@@ -889,6 +968,7 @@ export function ComplaintForm({
       </div>
       <Field label="Severity *">
         <ChoiceGroup
+          key={severity}
           label="Severity"
           choices={options.severities.map((s) => ({ value: s.name, dot: severityFor(s.name) }))}
           defaultValue={severity}
@@ -899,6 +979,8 @@ export function ComplaintForm({
           Forward by: {options.severities.map((s) => `${s.name} ${forwardBy(s.forwardDays)}`).join(" · ")}. The clock
           starts at registration.
         </p>
+        <FieldCheck check={checks.severityId} />
+        <PriorityHint values={values} onUse={(severityId) => set("severityId", severityId)} />
       </Field>
       <Field label="Complaint description *" htmlFor="c-description">
         <textarea
@@ -907,7 +989,9 @@ export function ComplaintForm({
           value={values.description}
           onChange={(e) => set("description", e.target.value)}
         />
+        <FieldCheck check={checks.description} />
       </Field>
+      <ReportedDetailsFields value={values.reported} onChange={(reported) => set("reported", reported)} />
     </>
   );
 
@@ -977,8 +1061,14 @@ export function ComplaintForm({
           <Icon name="copy" />
           Check duplicates
         </PillButton>
+        <PillButton disabled={busy} onClick={previewForward}>
+          <Icon name="check" />
+          Check before forwarding
+        </PillButton>
         <span className={muted}>A draft has no reference number yet. Incomplete issues one and pauses the clock.</span>
       </div>
+
+      {preview?.of === values && <ForwardPreview blockers={preview.blockers} />}
 
       <RejectPanel suggestedEarlier={markedDuplicate} busy={busy} onReject={reject} />
 
@@ -1007,6 +1097,7 @@ export function ComplaintForm({
         <span className="font-bold text-crimson">*</span> needed before the complaint can be forwarded. A draft or an
         incomplete complaint can be saved without them.
       </p>
+      {!portal && <ComplaintReader values={values} onFill={fillFromReading} />}
       {quick ? (
         <>
           {complainantSection}

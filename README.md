@@ -177,6 +177,34 @@ and `tests/test_l2_cases.py` plus `tests/test_ai1_local_policy_versions.py` agai
 - To protect a backend route, add `Depends(require_roles("l2"))` (from `app/api/deps.py`). `principal.area_id` is set for L2 officers.
 - To add a role page, put it under that role's folder; its `layout.tsx` already requires the role.
 
+## Level 1 complaint reader and suggestions
+
+New complaint can be filled from typed text, an `.eml` email or a photo. Everything it fills is a
+suggestion; it never saves or forwards a complaint. Text and email need no setup. Run `alembic upgrade head` for
+the new tables and columns (migrations 0013 and 0014).
+
+The rest is optional. Without it the screen says so and the officer types instead. Nothing is downloaded while
+the system runs and nothing is sent outside the machine.
+
+- **Photos:** uses the OCR built into PyMuPDF. Put the language files in `backend/tessdata` (git ignores it) and set
+  `TESSDATA_PREFIX` to that folder's full path. It needs `eng.traineddata`,
+  `sin.traineddata` and `tam.traineddata` (from https://github.com/tesseract-ocr/tessdata_fast). Only the
+  languages present are read.
+- **Local AI reading:** set `AI_INTAKE_ENABLED=true` to also use the Ollama chat model (`AI_CHAT_MODEL`). The
+  word patterns are used when it is off or fails.
+
+The severity suggestion and the bus risk level are plain rules. To change them without new code, add a row to
+`system_settings` with the key `priority_rules` or `bus_risk_rules`, shaped like `DEFAULT_RULES` in
+`app/services/priority_service.py` or `bus_history_service.py`. The Sinhala and Tamil keywords still need
+checking by someone who speaks the language.
+
+## Level 1: other helpers
+
+- Field hints, the duplicate match, the route from the bus's permit, the details page and the deadline card need
+  no setup.
+- Sample complaints (development only, only ever adds): from `backend`, `python -m app.scripts.test_data report`
+  shows what the database holds, and `python -m app.scripts.test_data add --count 500 --confirm` adds complaints.
+
 ## Notifications
 
 Sitewide alerts use one reusable "island pill": green for good news, red for bad news. Use it instead of `alert()`, `confirm()` or the browser's own form bubbles.

@@ -129,6 +129,7 @@ def test_vehicle_lookup_ignores_case_spaces_and_hyphens_and_fills_in_the_record(
         "owner_name": "Nimal Perera",
         "owner_person_id": lists.owner.id,
         "past_complaints": 0,
+        "permit_route_ids": [],
     }
     missing = client.get(f"{URL}/lookup/vehicle", params={"number": "XX 0000"})
     assert missing.status_code == 404 and error_code(missing) == "vehicle_not_found"
@@ -555,15 +556,16 @@ def test_audio_and_video_are_checked_by_their_contents_and_their_own_size_limit(
 # ---------------------------------------------------------------- possible duplicates: only close, recent ones block
 
 
-def _register(client, lists, subject):
-    earlier = new_draft(client, lists, subject=subject)
+def _register(client, lists, subject, **changes):
+    earlier = new_draft(client, lists, subject=subject, **changes)
     assert client.post(f"{URL}/{earlier['id']}/incomplete").status_code == 200  # issues its reference number
     return earlier
 
 
 def test_only_a_close_match_has_to_be_decided_before_forwarding(client, db, lists):
     close = _register(client, lists, "Rude driver at the stand")
-    weak = _register(client, lists, "Zebra quantum")
+    # A different complaint altogether: the duplicate check reads the description too, not only the subject.
+    weak = _register(client, lists, "Zebra quantum", description="Umbrella left behind near the rear window.")
     draft = new_draft(client, lists, subject="Rude driver at the stand today")
     found = {c["id"]: c for c in client.get(f"{URL}/{draft['id']}/duplicates").json()}
     assert found[close["id"]]["must_decide"] is True and found[close["id"]]["match"] >= 40
@@ -605,3 +607,101 @@ def test_a_permit_number_finds_its_vehicle(client, db, lists):
     assert client.get(f"{URL}/lookup/permit", params={"number": "%"}).status_code == 404  # not a wildcard
     client.post("/api/auth/logout")
     assert client.get(f"{URL}/lookup/permit", params={"number": "GL-BP-0101"}).status_code == 401
+
+
+# ---------------------------------------------------------------- forward preview
+
+
+def test_forward_check_lists_every_blocker_and_changes_nothing(client, db, lists):
+    saved = client.post(URL, json={"subject": "Late bus"}).json()
+
+    blockers = client.get(f"{URL}/{saved['id']}/forward-check").json()
+
+    assert len(blockers) == 1 and blockers[0].startswith("Still needed before forwarding:")
+    assert client.get(f"{URL}/{saved['id']}").json()["status"] == "draft"
+
+
+def test_forward_check_agrees_with_forward(client, db, lists):
+    saved = new_draft(client, lists)
+    lists.officer.is_active = False
+    db.commit()
+
+    blockers = client.get(f"{URL}/{saved['id']}/forward-check").json()
+    refused = client.post(f"{URL}/{saved['id']}/forward")
+    assert [refused.json()["detail"]["message"]] == blockers
+
+    lists.officer.is_active = True
+    db.commit()
+    assert client.get(f"{URL}/{saved['id']}/forward-check").json() == []
+    assert client.post(f"{URL}/{saved['id']}/forward").status_code == 200
+    assert client.get(f"{URL}/{saved['id']}/forward-check").json() == ["This complaint has already left Level 1."]
+
+
+# ---------------------------------------------------------------- reported details
+
+
+def test_reported_details_are_stored_and_change_nothing_else(client, db, lists):
+    people = len(db.scalars(select(Person)).all())
+    saved = new_draft(client, lists, reported={"driver_name": "  Saman  ", "fare": "120.50", "notes": " "})
+
+    assert saved["reported"]["driver_name"] == "Saman"
+    assert saved["reported"]["fare"] == "120.50"
+    assert saved["reported"]["notes"] is None
+    assert saved["subject_person_id"] is None
+    assert len(db.scalars(select(Person)).all()) == people
+    assert client.post(f"{URL}/{saved['id']}/forward").status_code == 200
+
+
+def test_reported_fare_cannot_be_negative(client, lists):
+    assert client.post(URL, json=form(lists, reported={"fare": -1})).status_code == 422
+
+
+# ---------------------------------------------------------------- the route from the permit
+
+
+def test_vehicle_lookup_gives_the_routes_of_its_active_permits(client, db, lists):
+    second = RouteStand(kind=PlaceKind.ROUTE, name="Galle - Hapugala", area_id=lists.area.id)
+    db.add(second)
+    db.flush()
+    db.scalar(select(Permit).where(Permit.vehicle_id == lists.vehicle.id)).route_stand_id = lists.route.id
+    db.commit()
+
+    def routes() -> list[int]:
+        return client.get(f"{URL}/lookup/vehicle", params={"number": "SP NB-2345"}).json()["permit_route_ids"]
+
+    assert routes() == [lists.route.id]
+    db.add(Permit(permit_number="GL-BP-0999", vehicle_id=lists.vehicle.id, route_stand_id=second.id))
+    db.commit()
+    assert routes() == [lists.route.id, second.id]
+
+
+# ---------------------------------------------------------------- how alike two complaints are
+
+
+def _match(client, lists, **second) -> dict:
+    """Register one complaint, then compare a second draft against it."""
+    first = new_draft(client, lists, incident_time="07:30")
+    assert client.post(f"{URL}/{first['id']}/forward").status_code == 200
+    draft = new_draft(client, lists, **second)
+    return client.get(f"{URL}/{draft['id']}/duplicates").json()[0]
+
+
+def test_the_same_incident_worded_differently_has_to_be_decided(client, lists):
+    found = _match(
+        client, lists, subject="Ticket price problem", description="The conductor asked for double the fare.",
+        incident_time="07:45",
+    )
+    assert found["match"] >= 40 and found["must_decide"] is True
+    assert found["reasons"] == ["similar description", "same day", "about the same time", "same category", "same route"]
+
+
+def test_circumstances_count_for_nothing_on_different_days(client, lists):
+    found = _match(
+        client, lists, subject="Window glass broken", description="A seat was torn near the back door.",
+        complaint_date=(datetime.now(LOCAL).date() - timedelta(days=9)).isoformat(),
+    )
+    assert found["must_decide"] is False and found["reasons"] == []
+
+
+def test_identical_subjects_still_match_fully(client, lists):
+    assert _match(client, lists)["match"] == 100
