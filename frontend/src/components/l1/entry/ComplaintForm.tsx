@@ -275,6 +275,16 @@ export function ComplaintForm({
     return found.permitRouteIds.length === 1 ? found.permitRouteIds[0] : null;
   }
 
+  // A route that came from a bus's permit goes when the bus does, so the next bus can fill in its own.
+  function setBusNumber(vehicleNumber: string) {
+    setValues((v) => {
+      const fromPermit = v.routeId !== null && vehicle?.permitRouteIds.includes(v.routeId);
+      return { ...v, vehicleNumber, routeId: fromPermit ? null : v.routeId };
+    });
+    setVehicle(null);
+    setVehicleMissing(false);
+  }
+
   async function checkVehicle() {
     const number = values.vehicleNumber.trim();
     if (!number || vehicle) return; // already looked up; typing in the box clears it
@@ -669,10 +679,7 @@ export function ComplaintForm({
                 defaultValue={transport}
                 onChange={([kind]) => {
                   setTransport(kind);
-                  if (vehicle && vehicle.type !== kind.toLowerCase()) {
-                    setVehicle(null);
-                    set("vehicleNumber", "");
-                  }
+                  if (vehicle && vehicle.type !== kind.toLowerCase()) setBusNumber("");
                 }}
               />
             </Field>
@@ -683,11 +690,7 @@ export function ComplaintForm({
                   ref={vehicleBox}
                   className={`${inputClass} pr-[6rem]`}
                   value={values.vehicleNumber}
-                  onChange={(e) => {
-                    set("vehicleNumber", e.target.value);
-                    setVehicle(null);
-                    setVehicleMissing(false);
-                  }}
+                  onChange={(e) => setBusNumber(e.target.value)}
                   onBlur={checkVehicle}
                 />
                 {(vehicle || vehicleMissing) && (
