@@ -70,6 +70,7 @@ def render(
     verdict: str,
     reasoning: str,
     solution_details: str,
+    approver: str,  # who closes the case once the work is done
 ) -> bytes:
     pdf = FPDF(format="A4")
     pdf.set_title(f"Solution document {reference}")
@@ -126,7 +127,7 @@ def render(
         align="L",
         text=
         "Give this document to the implementing staff through official channels. When the work is done, they scan the "
-        f"code above or search for case {reference} in the SPRPTA system and mark it as done. The area officer then "
+        f"code above or search for case {reference} in the SPRPTA system and mark it as done. {approver} then "
         "approves it to close the case.",
     )
     return bytes(pdf.output())
