@@ -7,6 +7,7 @@ import { Icon } from "@/components/dashboard/icons";
 import type { FormOptions } from "@/components/l1/entry/types";
 import { loadOverview, type Analytics } from "./api";
 import { useDashboard } from "./DashboardData";
+import { DeadlineCard, type Deadlines } from "./DeadlineCard";
 import { ComplaintSources } from "./ComplaintSources";
 import { ComplaintAnalytics } from "./ComplaintAnalytics";
 import { ComplaintsByTarget } from "./ComplaintsByTarget";
@@ -47,7 +48,12 @@ function useOverview(trigger: unknown, initial?: DashboardOverview): DashboardOv
 // The Level 1 office staff landing page (UC-L1-12). Every figure and card is live: PostgreSQL aggregates over the
 // signed-in officer's own complaints, and the shared Level 1 queues.
 // `initial` is what the server read while building the page; whatever is missing is read here in the browser.
-export type DashboardInitial = { overview?: DashboardOverview; analytics?: Analytics; options?: FormOptions };
+export type DashboardInitial = {
+  overview?: DashboardOverview;
+  analytics?: Analytics;
+  options?: FormOptions;
+  deadlines?: Deadlines;
+};
 
 export function DashboardView({ name, initial }: { name: string; initial: DashboardInitial }) {
   const { data, error, loading, refresh } = useDashboard();
@@ -108,6 +114,7 @@ export function DashboardView({ name, initial }: { name: string; initial: Dashbo
           />
         </div>
 
+        <DeadlineCard trigger={data} initial={initial.deadlines} className="min-[1200px]:col-span-12" />
         <ComplaintsByTarget counts={data?.byTarget} className="min-[1200px]:col-span-12" />
         <ComplaintAnalytics className="min-[1200px]:col-span-12" initial={initial.analytics} />
 
