@@ -1,7 +1,7 @@
 """The implementing (ground-level) staff portal (UC-IS-01 to UC-IS-03).
 
 They look a case up by its ID (the one on the solution document), see what was decided, and once the action has been
-carried out they mark it done with a note. The case then waits for the area officer to approve it.
+carried out they mark it done with a note. The case then waits for approval: the area officer's, or the Chairman's if it was escalated.
 
 Only cases that have a solution document can be found: the staff never see a case still being decided. They get no
 personal data of the complainant, and the only files they can open are the proof they added themselves.
