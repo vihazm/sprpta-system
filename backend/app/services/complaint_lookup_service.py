@@ -108,6 +108,19 @@ def find_permit_vehicle(db: Session, number: str) -> Vehicle | None:
     return vehicle if vehicle is not None and vehicle.is_active else None
 
 
+def permit_route_ids(db: Session, vehicle: Vehicle) -> list[int]:
+    """The routes the bus's active permits are for. Usually one; none where the permit has no route on record."""
+    return list(
+        db.scalars(
+            select(RouteStand.id)
+            .join(Permit, Permit.route_stand_id == RouteStand.id)
+            .where(Permit.vehicle_id == vehicle.id, Permit.is_active, RouteStand.is_active)
+            .distinct()
+            .order_by(RouteStand.id)
+        )
+    )
+
+
 def vehicle_lookup(db: Session, vehicle: Vehicle) -> VehicleLookup:
     permit = active_permit(db, vehicle)
     owner = db.get(Person, vehicle.owner_person_id) if vehicle.owner_person_id else None
@@ -126,6 +139,7 @@ def vehicle_lookup(db: Session, vehicle: Vehicle) -> VehicleLookup:
         owner_name=owner.full_name if owner else None,
         owner_person_id=owner.id if owner else None,
         past_complaints=past or 0,
+        permit_route_ids=permit_route_ids(db, vehicle),
     )
 
 

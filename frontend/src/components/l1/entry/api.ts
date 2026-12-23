@@ -35,6 +35,7 @@ export type ApiVehicle = {
   owner_name: string | null;
   owner_person_id: number | null;
   past_complaints: number;
+  permit_route_ids: number[];
 };
 
 type ApiAttachment = { id: number; file_name: string; size_bytes: number };
@@ -176,6 +177,7 @@ export function toVehicle(v: ApiVehicle): VehicleRecord {
     owner: v.owner_name,
     ownerId: v.owner_person_id,
     pastComplaints: v.past_complaints,
+    permitRouteIds: v.permit_route_ids,
   };
 }
 

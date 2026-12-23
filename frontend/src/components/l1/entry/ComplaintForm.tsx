@@ -263,6 +263,16 @@ export function ComplaintForm({
 
   // ---------------------------------------------------------------- records and saving
 
+  // The route the form should hold for this bus: its permit's route when there is exactly one, otherwise whatever
+  // is chosen already if it suits the bus. With several permits the officer chooses. The area is never set here.
+  function routeFor(found: VehicleRecord, current: number | null): number | null {
+    const suits = options?.routes.some(
+      (r) => r.id === current && (r.areaId === null || r.areaId === found.areaId || found.permitRouteIds.includes(r.id)),
+    );
+    if (current !== null && suits) return current;
+    return found.permitRouteIds.length === 1 ? found.permitRouteIds[0] : null;
+  }
+
   async function checkVehicle() {
     const number = values.vehicleNumber.trim();
     if (!number || vehicle) return; // already looked up; typing in the box clears it
@@ -273,9 +283,7 @@ export function ComplaintForm({
     if (!result.ok && result.status !== 404) fail("Could not check the vehicle", result);
     if (result.ok) {
       setTransport(result.data.type === "trishaw" ? "Trishaw" : "Bus");
-      const area = result.data.areaId;
-      const routeOk = options?.routes.some((r) => r.id === values.routeId && (r.areaId === null || r.areaId === area));
-      if (!routeOk) set("routeId", null);
+      setValues((v) => ({ ...v, routeId: routeFor(result.data, v.routeId) }));
       void findDuplicates(true);
     }
   }
@@ -288,6 +296,7 @@ export function ComplaintForm({
     const found = await lookupVehicle(next.vehicleNumber);
     setVehicle(found.ok ? found.data : null);
     setVehicleMissing(!found.ok && found.status === 404);
+    if (found.ok) setValues((v) => ({ ...v, routeId: routeFor(found.data, v.routeId) }));
   }
 
   // Saves the form as a draft, or updates the saved one. Quiet saves stay silent when the form is not valid yet.
@@ -567,7 +576,12 @@ export function ComplaintForm({
   }
 
   const places = options.routes.filter(
-    (r) => !vehicle || r.areaId === null || r.areaId === vehicle.areaId || r.id === values.routeId,
+    (r) =>
+      !vehicle ||
+      r.areaId === null ||
+      r.areaId === vehicle.areaId ||
+      r.id === values.routeId ||
+      vehicle.permitRouteIds.includes(r.id),
   );
   // A category with no approved targets is open to all; otherwise it shows only under its targets.
   const categories = options.categories.filter(

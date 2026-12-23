@@ -129,6 +129,7 @@ def test_vehicle_lookup_ignores_case_spaces_and_hyphens_and_fills_in_the_record(
         "owner_name": "Nimal Perera",
         "owner_person_id": lists.owner.id,
         "past_complaints": 0,
+        "permit_route_ids": [],
     }
     missing = client.get(f"{URL}/lookup/vehicle", params={"number": "XX 0000"})
     assert missing.status_code == 404 and error_code(missing) == "vehicle_not_found"
@@ -652,3 +653,22 @@ def test_reported_details_are_stored_and_change_nothing_else(client, db, lists):
 
 def test_reported_fare_cannot_be_negative(client, lists):
     assert client.post(URL, json=form(lists, reported={"fare": -1})).status_code == 422
+
+
+# ---------------------------------------------------------------- the route from the permit
+
+
+def test_vehicle_lookup_gives_the_routes_of_its_active_permits(client, db, lists):
+    second = RouteStand(kind=PlaceKind.ROUTE, name="Galle - Hapugala", area_id=lists.area.id)
+    db.add(second)
+    db.flush()
+    db.scalar(select(Permit).where(Permit.vehicle_id == lists.vehicle.id)).route_stand_id = lists.route.id
+    db.commit()
+
+    def routes() -> list[int]:
+        return client.get(f"{URL}/lookup/vehicle", params={"number": "SP NB-2345"}).json()["permit_route_ids"]
+
+    assert routes() == [lists.route.id]
+    db.add(Permit(permit_number="GL-BP-0999", vehicle_id=lists.vehicle.id, route_stand_id=second.id))
+    db.commit()
+    assert routes() == [lists.route.id, second.id]

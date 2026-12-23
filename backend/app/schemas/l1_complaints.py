@@ -136,6 +136,7 @@ class VehicleLookup(BaseModel):
     owner_name: str | None
     owner_person_id: int | None  # the registered owner on the vehicle record, for confirming an owner complaint
     past_complaints: int
+    permit_route_ids: list[int]  # the routes of the bus's active permits, to fill in the route
 
 
 class PersonLookup(BaseModel):

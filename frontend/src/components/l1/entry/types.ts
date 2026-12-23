@@ -35,6 +35,7 @@ export type VehicleRecord = {
   owner: string | null;
   ownerId: number | null; // the registered owner's person record, for confirming an owner complaint
   pastComplaints: number;
+  permitRouteIds: number[]; // the routes of its active permits
 };
 
 // The verified daily record shown for a selected bus: from the Bus & Permit Lookup, or as saved with a complaint.
