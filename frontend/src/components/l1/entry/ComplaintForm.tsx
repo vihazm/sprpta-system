@@ -31,6 +31,7 @@ import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
 import { ForwardPreview } from "./ForwardPreview";
 import { RejectPanel } from "./RejectPanel";
+import { NOTHING_REPORTED, ReportedDetailsFields, ReportedSummary } from "./ReportedDetailsFields";
 import { SelectedBusDetails } from "./SelectedBusDetails";
 import type {
   BusRecord,
@@ -80,6 +81,7 @@ const blank: ComplaintFields = {
   severityId: null,
   subject: "",
   description: "",
+  reported: NOTHING_REPORTED,
 };
 
 function Step({ children }: { children: string }) {
@@ -495,6 +497,7 @@ export function ComplaintForm({
           Against <b>{saved.targetName ?? "not classified"}</b>
           {saved.values.personName && <> · {saved.values.personName}</>} · Issue <b>{saved.categoryName ?? "none"}</b>
         </p>
+        <ReportedSummary value={saved.values.reported} />
         {saved.duty ? (
           <SelectedBusDetails record={saved.duty} heading="Selected bus · saved with this complaint" />
         ) : (
@@ -925,6 +928,7 @@ export function ComplaintForm({
           onChange={(e) => set("description", e.target.value)}
         />
       </Field>
+      <ReportedDetailsFields value={values.reported} onChange={(reported) => set("reported", reported)} />
     </>
   );
 

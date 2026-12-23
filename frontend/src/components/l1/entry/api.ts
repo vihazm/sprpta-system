@@ -13,6 +13,7 @@ import type {
   PersonType,
   RecommendationFields,
   RejectionType,
+  ReportedDetails,
   SavedComplaint,
   TargetCode,
   VehicleRecord,
@@ -80,6 +81,49 @@ function toDuty(d: ApiDuty): BusRecord {
   };
 }
 
+type ApiReported = {
+  driver_name: string | null;
+  conductor_name: string | null;
+  owner_name: string | null;
+  route_number: string | null;
+  route_name: string | null;
+  origin: string | null;
+  destination: string | null;
+  fare: string | null;
+  ticket_number: string | null;
+  notes: string | null;
+};
+
+function toReported(r: ApiReported): ReportedDetails {
+  return {
+    driverName: r.driver_name ?? "",
+    conductorName: r.conductor_name ?? "",
+    ownerName: r.owner_name ?? "",
+    routeNumber: r.route_number ?? "",
+    routeName: r.route_name ?? "",
+    origin: r.origin ?? "",
+    destination: r.destination ?? "",
+    fare: r.fare ?? "",
+    ticketNumber: r.ticket_number ?? "",
+    notes: r.notes ?? "",
+  };
+}
+
+function reportedBody(r: ReportedDetails): ApiReported {
+  return {
+    driver_name: blankToNull(r.driverName),
+    conductor_name: blankToNull(r.conductorName),
+    owner_name: blankToNull(r.ownerName),
+    route_number: blankToNull(r.routeNumber),
+    route_name: blankToNull(r.routeName),
+    origin: blankToNull(r.origin),
+    destination: blankToNull(r.destination),
+    fare: blankToNull(r.fare),
+    ticket_number: blankToNull(r.ticketNumber),
+    notes: blankToNull(r.notes),
+  };
+}
+
 type ApiComplaint = {
   id: number;
   reference_number: string | null;
@@ -111,6 +155,7 @@ type ApiComplaint = {
   severity_id: number | null;
   subject: string | null;
   description: string | null;
+  reported: ApiReported;
   area_name: string | null;
   assigned_l2_name: string | null;
   attachments: ApiAttachment[];
@@ -167,6 +212,7 @@ function toComplaint(c: ApiComplaint): SavedComplaint {
       severityId: c.severity_id,
       subject: c.subject ?? "",
       description: c.description ?? "",
+      reported: toReported(c.reported),
     },
     vehicle: c.vehicle ? toVehicle(c.vehicle) : null,
     duty: c.duty ? toDuty(c.duty) : null,
@@ -205,6 +251,7 @@ function toBody(f: ComplaintFields) {
     severity_id: f.severityId,
     subject: blankToNull(f.subject),
     description: blankToNull(f.description),
+    reported: reportedBody(f.reported),
   };
 }
 

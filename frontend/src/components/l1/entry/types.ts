@@ -57,6 +57,20 @@ export type BusRecord = {
   verification: "Verified" | "Unverified" | "Unavailable";
 };
 
+// What the complainant said that the records do not confirm. Kept as text; the fare is checked on the server.
+export type ReportedDetails = {
+  driverName: string;
+  conductorName: string;
+  ownerName: string;
+  routeNumber: string;
+  routeName: string;
+  origin: string;
+  destination: string;
+  fare: string;
+  ticketNumber: string;
+  notes: string;
+};
+
 // What L1 types into the complaint form.
 export type ComplaintFields = {
   anonymous: boolean;
@@ -78,6 +92,7 @@ export type ComplaintFields = {
   severityId: number | null;
   subject: string;
   description: string;
+  reported: ReportedDetails;
 };
 
 export type ComplaintStatus = "submitted" | "draft" | "incomplete" | "forwarded" | "rejected" | "other";
