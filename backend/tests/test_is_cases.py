@@ -27,6 +27,11 @@ def to_implementation(client, db, s, **changes):
     return case
 
 
+def decide_at(client, base, case_id):
+    body = {"action": "suspension", "outcome": "substantiated", "reasoning": "A safety risk to other road users."}
+    return client.put(f"{base}/{case_id}/decision", json=body)
+
+
 def sign_in_as(client, login):
     client.post("/api/auth/logout")
     assert sign_in(client, login, PASSWORD).status_code == 200
@@ -318,3 +323,24 @@ def test_searches_are_limited_per_staff_member(client, db, staff):
     sign_in_as(client, "ground2@sprpta.test")  # another person is not affected
     assert search(client, str(case.id)).status_code == 200
     case_searches.reset()
+
+
+def test_only_the_chairman_approves_an_escalated_case(client, db, staff, uploads):
+    make_user(db, "chair@sprpta.test", UserRole.L3, full_name="The Chairman")
+    case = forwarded(db, staff)
+    assert client.post(f"{L2}/{case.id}/escalate", json={"reason": "Needs the Chairman."}).status_code == 200
+    sign_in_as(client, "chair@sprpta.test")
+    assert decide_at(client, "/api/l3/cases", case.id).status_code == 200
+    body = {"summary": "Reckless overtaking.", "solution_details": "Suspend the driver for 3 days."}
+    assert client.post(f"/api/l3/cases/{case.id}/solution-document", json=body).status_code == 201
+    sign_in_as(client, "ground@sprpta.test")
+    assert client.post(f"{IS}/{case.id}/done", json={"note": "Done."}).status_code == 200
+
+    sign_in_as(client, "gihan@sprpta.test")
+    refused = client.post(f"{L2}/{case.id}/approve")
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "escalated"
+    assert client.get(f"{L2}/{case.id}").json()["status"] == "done_awaiting_approval"  # still visible, unchanged
+
+    sign_in_as(client, "chair@sprpta.test")
+    approved = client.post(f"/api/l3/cases/{case.id}/approve")
+    assert approved.status_code == 200 and approved.json()["status"] == "closed"

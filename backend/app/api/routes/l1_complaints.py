@@ -9,6 +9,8 @@ from app.api.deps import error, get_current_principal, require_roles
 from app.core.enums import ComplaintStatus, PersonType
 from app.db.session import get_db
 from app.schemas.admin_users import MAX_ID, NoNul
+from app.schemas.l1_bus_history import BusHistory, Period
+from app.schemas.l1_complaint_view import ComplaintView
 from app.schemas.l1_dashboard import ComplaintPage, ListFilter, ReferenceHit, Scope, TargetFilter
 from app.schemas.l1_complaints import (
     AttachmentOut,
@@ -19,14 +21,20 @@ from app.schemas.l1_complaints import (
     DuplicateChoice,
     FormOptions,
     PersonLookup,
+    PriorityQuery,
+    PrioritySuggestion,
     RejectBody,
     TargetOption,
     VehicleLookup,
 )
+from app.services import bus_history_service as bus_history
 from app.services import complaint_attachment_service as attachments
 from app.services import complaint_intake_service as intake
 from app.services import complaint_list_service as lists
 from app.services import complaint_lookup_service as lookup
+from app.services import complaint_view_service as complaint_view
+from app.services import intake_service as intakes
+from app.services import priority_service as priority
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
 
@@ -73,6 +81,19 @@ def find_permit(number: Annotated[str, NoNul, Query(min_length=1, max_length=40)
     return lookup.vehicle_lookup(db, vehicle)
 
 
+@router.get("/lookup/bus-history", response_model=BusHistory)
+def bus_history_for(
+    number: Annotated[str, NoNul, Query(min_length=1, max_length=20)],
+    period: Period = "12m",
+    exclude_id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    db: Session = Depends(get_db),
+) -> BusHistory:
+    vehicle = lookup.find_vehicle(db, number)
+    if vehicle is None:
+        raise error(404, "vehicle_not_found", "No vehicle on record has that number.")
+    return bus_history.history(db, vehicle.id, period=period, exclude_id=exclude_id)
+
+
 @router.get("/lookup/people", response_model=list[PersonLookup])
 def find_people(
     search: Annotated[str, NoNul, Query(max_length=100)] = "",
@@ -80,6 +101,12 @@ def find_people(
     db: Session = Depends(get_db),
 ) -> list[PersonLookup]:
     return lookup.search_people(db, search=search, person_type=person_type)
+
+
+@router.post("/priority-suggestion", response_model=PrioritySuggestion | None)
+def suggest_priority(body: PriorityQuery, db: Session = Depends(get_db)) -> PrioritySuggestion | None:
+    """A severity suggested from the words and category. The officer decides; nothing is saved."""
+    return priority.suggest(db, subject=body.subject, description=body.description, category_id=body.category_id)
 
 
 # ---------------------------------------------------------------- the complaint
@@ -143,6 +170,14 @@ def get_complaint(complaint_id: ComplaintId, db: Session = Depends(get_db)) -> C
         raise _fail(exc) from None
 
 
+@router.get("/{complaint_id}/details", response_model=ComplaintView)
+def complaint_details(complaint_id: ComplaintId, db: Session = Depends(get_db)) -> ComplaintView:
+    try:
+        return complaint_view.view(db, complaint_id)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+
+
 @router.put("/{complaint_id}", response_model=ComplaintOut)
 def update_complaint(
     complaint_id: ComplaintId,
@@ -151,9 +186,11 @@ def update_complaint(
     db: Session = Depends(get_db),
 ) -> ComplaintOut:
     try:
-        return intake.update_complaint(db, user, complaint_id, body)
+        saved = intake.update_complaint(db, user, complaint_id, body)
     except ComplaintError as exc:
         raise _fail(exc) from None
+    intakes.note_corrections(db, user, complaint_id)
+    return saved
 
 
 @router.post("/{complaint_id}/incomplete", response_model=ComplaintOut)
@@ -162,6 +199,14 @@ def save_incomplete(
 ) -> ComplaintOut:
     try:
         return intake.save_incomplete(db, user, complaint_id)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/{complaint_id}/forward-check", response_model=list[str])
+def forward_check(complaint_id: ComplaintId, db: Session = Depends(get_db)) -> list[str]:
+    try:
+        return intake.forward_check(db, complaint_id)
     except ComplaintError as exc:
         raise _fail(exc) from None
 

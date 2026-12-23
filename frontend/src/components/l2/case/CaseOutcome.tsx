@@ -109,7 +109,10 @@ export function CaseOutcome({ c, level, onChange }: { c: CaseDetail; level: Leve
               )}
             </div>
           )}
-          {c.status === "done_awaiting_approval" && (
+          {c.status === "done_awaiting_approval" && level === "l2" && c.escalation && (
+            <Note>The implementing staff marked the work as done. The Chairman approves it, since this case was escalated.</Note>
+          )}
+          {c.status === "done_awaiting_approval" && !(level === "l2" && c.escalation) && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Note tone="good">
                 The implementing staff marked the work as done. Check it, including any photos in the case files, then

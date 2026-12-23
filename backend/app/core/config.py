@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     ai_min_similarity: float = 0.45
     # Folder with the Sinhala and English OCR language files (sin.traineddata, eng.traineddata); needed for scanned PDFs.
     tessdata_prefix: str = ""
+    # --- the Level 1 complaint reader ---
+    ai_intake_enabled: bool = False  # also use the local chat model; the word patterns work without it
 
     # --- lockout and rate limiting ---
     max_failed_logins: int = 5

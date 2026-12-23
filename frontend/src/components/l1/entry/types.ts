@@ -35,6 +35,7 @@ export type VehicleRecord = {
   owner: string | null;
   ownerId: number | null; // the registered owner's person record, for confirming an owner complaint
   pastComplaints: number;
+  permitRouteIds: number[]; // the routes of its active permits
 };
 
 // The verified daily record shown for a selected bus: from the Bus & Permit Lookup, or as saved with a complaint.
@@ -55,6 +56,20 @@ export type BusRecord = {
   driver: DutyPerson;
   conductor: DutyPerson;
   verification: "Verified" | "Unverified" | "Unavailable";
+};
+
+// What the complainant said that the records do not confirm. Kept as text; the fare is checked on the server.
+export type ReportedDetails = {
+  driverName: string;
+  conductorName: string;
+  ownerName: string;
+  routeNumber: string;
+  routeName: string;
+  origin: string;
+  destination: string;
+  fare: string;
+  ticketNumber: string;
+  notes: string;
 };
 
 // What L1 types into the complaint form.
@@ -78,6 +93,7 @@ export type ComplaintFields = {
   severityId: number | null;
   subject: string;
   description: string;
+  reported: ReportedDetails;
 };
 
 export type ComplaintStatus = "submitted" | "draft" | "incomplete" | "forwarded" | "rejected" | "other";
@@ -112,6 +128,7 @@ export type DuplicateCandidate = {
   reference: string;
   subject: string | null;
   match: number; // 0 to 100
+  reasons: string[]; // what the two share besides the bus
   choice: DuplicateChoice | null;
   mustDecide: boolean; // a close match must be decided before forwarding; a weak one is optional
 };

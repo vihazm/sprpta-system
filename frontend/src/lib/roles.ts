@@ -77,6 +77,8 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "New complaint", href: "/l1/new-complaint", icon: "newDocument" },
     { label: "New recommendation", href: "/l1/new-recommendation", icon: "bulb" },
     { label: "Bus & permit lookup", href: "/l1/bus-lookup", icon: "bus" },
+    { label: "Driver directory", href: "/l1/driver-directory", icon: "users" },
+    { label: "Conductor directory", href: "/l1/conductor-directory", icon: "users" },
   ],
   l2: [
     { label: "Dashboard", href: "/l2/dashboard", icon: "dashboard" },

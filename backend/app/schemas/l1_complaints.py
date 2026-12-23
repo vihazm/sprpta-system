@@ -1,6 +1,7 @@
 """Request and response shapes of the Level 1 complaint form (Quick entry, UC-L1-01 to UC-L1-10)."""
 
 from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
@@ -13,6 +14,21 @@ Text = Annotated[str, NoNul]
 
 
 # ---------------------------------------------------------------- the form
+
+
+class ReportedDetails(BaseModel):
+    """What the complainant said that the records do not confirm. All optional, none of it is checked or matched."""
+
+    driver_name: Text | None = Field(default=None, max_length=120)
+    conductor_name: Text | None = Field(default=None, max_length=120)
+    owner_name: Text | None = Field(default=None, max_length=120)
+    route_number: Text | None = Field(default=None, max_length=20)
+    route_name: Text | None = Field(default=None, max_length=120)
+    origin: Text | None = Field(default=None, max_length=120)
+    destination: Text | None = Field(default=None, max_length=120)
+    fare: Decimal | None = Field(default=None, ge=0, le=1_000_000, decimal_places=2)
+    ticket_number: Text | None = Field(default=None, max_length=40)
+    notes: Text | None = Field(default=None, max_length=1000)
 
 
 class ComplaintForm(BaseModel):
@@ -50,6 +66,20 @@ class ComplaintForm(BaseModel):
     severity_id: Id | None = None
     subject: Text | None = Field(default=None, max_length=200)
     description: Text | None = Field(default=None, max_length=5000)
+    reported: ReportedDetails = Field(default_factory=ReportedDetails)
+
+
+class PriorityQuery(BaseModel):
+    subject: Text = Field(default="", max_length=200)
+    description: Text = Field(default="", max_length=5000)
+    category_id: Id | None = None
+
+
+class PrioritySuggestion(BaseModel):
+    severity_id: int
+    severity: str
+    reason: str
+    urgent: bool  # the most severe level: the form also shows a safety warning
 
 
 class RejectBody(BaseModel):
@@ -106,6 +136,7 @@ class VehicleLookup(BaseModel):
     owner_name: str | None
     owner_person_id: int | None  # the registered owner on the vehicle record, for confirming an owner complaint
     past_complaints: int
+    permit_route_ids: list[int]  # the routes of the bus's active permits, to fill in the route
 
 
 class PersonLookup(BaseModel):
@@ -119,7 +150,8 @@ class DuplicateCandidate(BaseModel):
     reference_number: str
     subject: str | None
     status: ComplaintStatus
-    match: int  # 0 to 100, how alike the two subjects are
+    match: int  # 0 to 100, how alike the two complaints are
+    reasons: list[str]  # what they share besides the bus, for the officer
     link_type: DuplicateLinkType | None  # L1's choice so far, if any
     must_decide: bool  # a close match has to be decided before forwarding; a weak one is shown but optional
 
@@ -197,6 +229,7 @@ class ComplaintOut(BaseModel):
     severity_id: int | None
     subject: str | None
     description: str | None
+    reported: ReportedDetails
     area_id: int | None
     area_name: str | None
     assigned_l2_name: str | None

@@ -4,3 +4,6 @@ __pycache__/
 .env
 uploads/
 backups/
+
+# OCR language files for the complaint reader (downloaded, see README.md)
+tessdata/

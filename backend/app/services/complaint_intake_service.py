@@ -10,6 +10,7 @@ and Incomplete pauses it. The registration message (MSG-1) goes to the complaina
 then, if a phone or email is on record.
 """
 
+from collections.abc import Iterator
 from datetime import datetime
 
 from sqlalchemy import select
@@ -43,6 +44,7 @@ from app.schemas.l1_complaints import (
     DuplicateCandidate,
     DutySnapshotOut,
     RejectBody,
+    ReportedDetails,
 )
 from app.services import audit_service, messaging_service
 from app.services import complaint_lookup_service as lookup
@@ -141,6 +143,7 @@ def _out(db: Session, complaint: Complaint) -> ComplaintOut:
         severity_id=complaint.severity_id,
         subject=complaint.subject,
         description=complaint.description,
+        reported=ReportedDetails(**{name: getattr(complaint, f"reported_{name}") for name in ReportedDetails.model_fields}),
         area_id=complaint.area_id,
         area_name=area.name if area else None,
         assigned_l2_name=officer.full_name if officer else None,
@@ -316,6 +319,8 @@ def _apply_form(db: Session, principal: Principal, complaint: Complaint, data: C
     complaint.severity_id = data.severity_id
     complaint.subject = _clean(data.subject)
     complaint.description = _clean(data.description)
+    for name, value in data.reported:
+        setattr(complaint, f"reported_{name}", _clean(value) if isinstance(value, str) else value)
 
     number = _clean(data.vehicle_number)
     snapshot = _snapshot_of(db, complaint)
@@ -461,12 +466,11 @@ def _missing_details(complaint: Complaint) -> list[str]:
     return [label for label, value in needed.items() if not value]
 
 
-def forward(db: Session, principal: Principal, complaint_id: int) -> ComplaintOut:
-    """Send a complete complaint to the Level 2 officer of the vehicle's area (UC-L1-09)."""
-    complaint = find_editable(db, complaint_id)
+def _forward_blockers(db: Session, complaint: Complaint) -> Iterator[ComplaintError]:
+    """Everything that stops this complaint being forwarded, in the order it is reported (F-77)."""
     missing = _missing_details(complaint)
     if missing:
-        raise ComplaintError(422, "missing_details", f"Still needed before forwarding: {', '.join(missing)}.")
+        yield ComplaintError(422, "missing_details", f"Still needed before forwarding: {', '.join(missing)}.")
 
     marked_duplicate = db.scalar(
         select(DuplicateCheck.id).where(
@@ -474,16 +478,32 @@ def forward(db: Session, principal: Principal, complaint_id: int) -> ComplaintOu
         )
     )
     if marked_duplicate:
-        raise ComplaintError(409, "marked_duplicate", "This is marked as a duplicate. Reject it with a reason instead.")
+        yield ComplaintError(409, "marked_duplicate", "This is marked as a duplicate. Reject it with a reason instead.")
     if any(c.link_type is None and c.must_decide for c in lookup.duplicate_candidates(db, complaint)):
-        raise ComplaintError(
+        yield ComplaintError(
             409, "duplicate_undecided", "Choose for every close possible duplicate whether it is a duplicate, related or not."
         )
 
-    officer = area_officer(db, complaint.area_id)
-    if officer is None:
-        raise ComplaintError(409, "no_officer", "There is no active Level 2 officer for this area yet.")
+    # Without a vehicle there is no area yet, so "no officer" would say nothing new.
+    if complaint.area_id is not None and area_officer(db, complaint.area_id) is None:
+        yield ComplaintError(409, "no_officer", "There is no active Level 2 officer for this area yet.")
 
+
+def forward_check(db: Session, complaint_id: int) -> list[str]:
+    """What still blocks forwarding, without changing anything. Empty means it can be forwarded."""
+    complaint = find_complaint(db, complaint_id)
+    if complaint.status not in OPEN_AT_LEVEL_ONE or complaint.withdrawn_at is not None:
+        return ["This complaint has already left Level 1."]
+    return [blocker.message for blocker in _forward_blockers(db, complaint)]
+
+
+def forward(db: Session, principal: Principal, complaint_id: int) -> ComplaintOut:
+    """Send a complete complaint to the Level 2 officer of the vehicle's area (UC-L1-09)."""
+    complaint = find_editable(db, complaint_id)
+    for blocker in _forward_blockers(db, complaint):
+        raise blocker
+
+    officer = area_officer(db, complaint.area_id)
     now = datetime.now(LOCAL)
     _issue_reference(complaint, now)
     if complaint.paused_since:  # finishing an incomplete complaint resumes the clock

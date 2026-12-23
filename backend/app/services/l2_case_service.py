@@ -614,6 +614,7 @@ def create_solution_document(
     pdf = solution_pdf.render(
         reference=c.reference_number,
         case_url=f"{settings.web_url.rstrip('/')}/is/cases?id={c.reference_number}",
+        approver="The Chairman" if c.escalated_at else "The area officer",
         area=_name(db, Area, c.area_id) or "",
         vehicle=_name(db, Vehicle, c.vehicle_id, "vehicle_number") or c.vehicle_number_entered or "",
         route=_name(db, RouteStand, c.route_stand_id) or "",
@@ -662,6 +663,9 @@ def approve(db: Session, officer: Principal, complaint_id: int) -> CaseDetail:
     The complainant gets the thank-you message (MSG-3) when there is a contact on record.
     """
     c = _find(db, officer, complaint_id, lock=True)
+    # An area officer can still open an escalated case, but whoever decided it approves it: the Chairman.
+    if c.escalated_at is not None and not is_level3(officer):
+        raise ComplaintError(409, "escalated", "This case was escalated, so the Chairman approves the work.")
     if c.status != ComplaintStatus.DONE_AWAITING_APPROVAL:
         raise ComplaintError(409, "not_awaiting_approval", "This case has no finished work waiting for your approval.")
     record = db.scalar(select(ImplementationRecord).where(ImplementationRecord.complaint_id == c.id))
