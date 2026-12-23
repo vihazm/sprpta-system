@@ -414,6 +414,51 @@ export function removeAttachment(id: number, attachmentId: number) {
   return api<null>(`${COMPLAINTS}/${id}/attachments/${attachmentId}`, { method: "DELETE" });
 }
 
+// ---------------------------------------------------------------- the complaint reader
+
+const INTAKE = "/api/l1/intake";
+
+export type ReaderSource = "text" | "photo";
+export type Capabilities = { photo_languages: string[]; model: boolean };
+export type ReadingSummary = { id: number; source_type: ReaderSource | "email"; preview: string; created_at: string };
+export type Reading = {
+  id: number;
+  source_type: ReaderSource | "email";
+  received_on: string;
+  original_text: string;
+  attachment_names: string[];
+  version: number;
+  reader: "pattern" | "model";
+  fields: Record<string, string | number>;
+};
+
+export const loadCapabilities = () => api<Capabilities>(`${INTAKE}/capabilities`);
+export const loadWaitingReadings = () => api<ReadingSummary[]>(INTAKE);
+export const loadReading = (id: number) => api<Reading>(`${INTAKE}/${id}`);
+export const readAgain = (id: number) => api<Reading>(`${INTAKE}/${id}/reanalyze`, { method: "POST" });
+
+export function readText(text: string, source: ReaderSource) {
+  return api<Reading>(`${INTAKE}/text`, { method: "POST", body: { text, source } });
+}
+
+export function readEmail(email: File | string) {
+  const body = new FormData();
+  // A pasted email goes as a file too: a plain form field has a much smaller size limit.
+  body.append("file", typeof email === "string" ? new File([email], "pasted.eml") : email);
+  return api<Reading>(`${INTAKE}/email`, { method: "POST", body });
+}
+
+/** The words in a photo, for the officer to check. */
+export function readPhoto(file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  return api<{ text: string }>(`${INTAKE}/photo`, { method: "POST", body });
+}
+
+export function linkReading(id: number, complaintId: number) {
+  return api<null>(`${INTAKE}/${id}/link`, { method: "POST", body: { complaint_id: complaintId } });
+}
+
 // ---------------------------------------------------------------- recommendation
 
 export function saveRecommendation(f: RecommendationFields) {

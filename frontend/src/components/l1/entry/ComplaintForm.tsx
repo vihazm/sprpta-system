@@ -18,6 +18,7 @@ import {
   decideDuplicate,
   forwardComplaint,
   keepIncomplete,
+  linkReading,
   loadComplaint,
   loadDuplicates,
   loadOptions,
@@ -27,6 +28,7 @@ import {
   saveComplaint,
   uploadAttachment,
 } from "./api";
+import { ComplaintReader } from "./ComplaintReader";
 import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
 import { ForwardPreview } from "./ForwardPreview";
@@ -155,6 +157,7 @@ export function ComplaintForm({
   const saving = useRef<Promise<SavedComplaint | null> | null>(null);
   const requestId = useRef<string | null>(null); // one key per new complaint, so a retried save cannot make a second
   const acting = useRef(false); // one action at a time, so a double click or a retry cannot send it twice
+  const readingId = useRef<number | null>(null); // the reading the form was filled from, until a save links it
   const filePicker = useRef<HTMLInputElement>(null);
   const vehicleBox = useRef<HTMLInputElement>(null);
 
@@ -277,6 +280,16 @@ export function ComplaintForm({
     }
   }
 
+  // Takes what the reader filled in. A bus number is looked up as if it had been typed.
+  async function fillFromReading(next: ComplaintFields, id: number) {
+    readingId.current = id;
+    setValues(next);
+    if (next.vehicleNumber === values.vehicleNumber) return;
+    const found = await lookupVehicle(next.vehicleNumber);
+    setVehicle(found.ok ? found.data : null);
+    setVehicleMissing(!found.ok && found.status === 404);
+  }
+
   // Saves the form as a draft, or updates the saved one. Quiet saves stay silent when the form is not valid yet.
   function ensureSaved(quiet = false): Promise<SavedComplaint | null> {
     if (!saving.current) {
@@ -288,6 +301,12 @@ export function ComplaintForm({
           return null;
         }
         setSaved(result.data);
+        const reading = readingId.current;
+        if (reading !== null && (result.data.status === "draft" || result.data.status === "incomplete")) {
+          readingId.current = null;
+          const linked = await linkReading(reading, result.data.id);
+          if (!linked.ok) fail("The complaint is saved, but the reading was not linked to it", linked);
+        }
         return result.data;
       })().finally(() => {
         saving.current = null;
@@ -475,6 +494,7 @@ export function ComplaintForm({
     setFinished(null);
     setRecord(null);
     requestId.current = null;
+    readingId.current = null;
     setLookupOpen(false);
     setTransport("Bus");
     setTouched({ mobile: false, email: false });
@@ -1042,6 +1062,7 @@ export function ComplaintForm({
         <span className="font-bold text-crimson">*</span> needed before the complaint can be forwarded. A draft or an
         incomplete complaint can be saved without them.
       </p>
+      {!portal && <ComplaintReader values={values} onFill={fillFromReading} />}
       {quick ? (
         <>
           {complainantSection}
