@@ -556,15 +556,16 @@ def test_audio_and_video_are_checked_by_their_contents_and_their_own_size_limit(
 # ---------------------------------------------------------------- possible duplicates: only close, recent ones block
 
 
-def _register(client, lists, subject):
-    earlier = new_draft(client, lists, subject=subject)
+def _register(client, lists, subject, **changes):
+    earlier = new_draft(client, lists, subject=subject, **changes)
     assert client.post(f"{URL}/{earlier['id']}/incomplete").status_code == 200  # issues its reference number
     return earlier
 
 
 def test_only_a_close_match_has_to_be_decided_before_forwarding(client, db, lists):
     close = _register(client, lists, "Rude driver at the stand")
-    weak = _register(client, lists, "Zebra quantum")
+    # A different complaint altogether: the duplicate check reads the description too, not only the subject.
+    weak = _register(client, lists, "Zebra quantum", description="Umbrella left behind near the rear window.")
     draft = new_draft(client, lists, subject="Rude driver at the stand today")
     found = {c["id"]: c for c in client.get(f"{URL}/{draft['id']}/duplicates").json()}
     assert found[close["id"]]["must_decide"] is True and found[close["id"]]["match"] >= 40
@@ -672,3 +673,35 @@ def test_vehicle_lookup_gives_the_routes_of_its_active_permits(client, db, lists
     db.add(Permit(permit_number="GL-BP-0999", vehicle_id=lists.vehicle.id, route_stand_id=second.id))
     db.commit()
     assert routes() == [lists.route.id, second.id]
+
+
+# ---------------------------------------------------------------- how alike two complaints are
+
+
+def _match(client, lists, **second) -> dict:
+    """Register one complaint, then compare a second draft against it."""
+    first = new_draft(client, lists, incident_time="07:30")
+    assert client.post(f"{URL}/{first['id']}/forward").status_code == 200
+    draft = new_draft(client, lists, **second)
+    return client.get(f"{URL}/{draft['id']}/duplicates").json()[0]
+
+
+def test_the_same_incident_worded_differently_has_to_be_decided(client, lists):
+    found = _match(
+        client, lists, subject="Ticket price problem", description="The conductor asked for double the fare.",
+        incident_time="07:45",
+    )
+    assert found["match"] >= 40 and found["must_decide"] is True
+    assert found["reasons"] == ["similar description", "same day", "about the same time", "same category", "same route"]
+
+
+def test_circumstances_count_for_nothing_on_different_days(client, lists):
+    found = _match(
+        client, lists, subject="Window glass broken", description="A seat was torn near the back door.",
+        complaint_date=(datetime.now(LOCAL).date() - timedelta(days=9)).isoformat(),
+    )
+    assert found["must_decide"] is False and found["reasons"] == []
+
+
+def test_identical_subjects_still_match_fully(client, lists):
+    assert _match(client, lists)["match"] == 100

@@ -377,6 +377,7 @@ type ApiCandidate = {
   reference_number: string;
   subject: string | null;
   match: number;
+  reasons: string[];
   link_type: DuplicateChoice | null;
   must_decide: boolean;
 };
@@ -387,6 +388,7 @@ function toCandidates(candidates: ApiCandidate[]): DuplicateCandidate[] {
     reference: c.reference_number,
     subject: c.subject,
     match: c.match,
+    reasons: c.reasons,
     choice: c.link_type,
     mustDecide: c.must_decide,
   }));

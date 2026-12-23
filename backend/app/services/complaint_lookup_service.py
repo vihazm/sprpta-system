@@ -1,6 +1,6 @@
 """What the complaint form looks things up in (UC-L1-02, UC-L1-03): lists, records and possible duplicates."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from difflib import SequenceMatcher
 
 from sqlalchemy import func, select
@@ -154,6 +154,52 @@ def search_people(db: Session, *, search: str, person_type: PersonType | None) -
     return [PersonLookup(id=p.id, full_name=p.full_name, person_type=p.person_type) for p in people]
 
 
+def _words(text: str | None) -> set[str]:
+    # Split on spaces rather than on "word characters", which would break Sinhala and Tamil words apart.
+    return {word.strip(".,!?;:()\"'") for word in (text or "").lower().split()} - {""}
+
+
+def _likeness(mine: Complaint, other: Complaint) -> tuple[int, list[str]]:
+    """How alike two complaints about the same bus are (0 to 100), and what they share. Plain rules, no model.
+
+    The subjects alone give the floor. The description adds to it, and so do the circumstances, but only when the
+    incidents are at most a day apart: on different days a shared route or category says very little.
+    """
+    subject = SequenceMatcher(None, (mine.subject or "").lower(), (other.subject or "").lower()).ratio()
+    text = subject
+    reasons = []
+    first, second = _words(mine.description), _words(other.description)
+    if first and second:
+        shared = len(first & second) / len(first | second)
+        text = (subject + shared) / 2
+        if shared >= 0.5:
+            reasons.append("similar description")
+
+    circumstances = 0.0
+    if mine.complaint_date and other.complaint_date and abs((mine.complaint_date - other.complaint_date).days) <= 1:
+        same_day = mine.complaint_date == other.complaint_date
+        circumstances = 0.5 if same_day else 0.25
+        reasons.append("same day" if same_day else "a day apart")
+        if mine.incident_time and other.incident_time:
+            apart = abs(_minutes(mine.incident_time) - _minutes(other.incident_time))
+            if same_day and apart <= 60:
+                circumstances += 0.15
+                reasons.append("about the same time")
+        if mine.category_id and mine.category_id == other.category_id:
+            circumstances += 0.25
+            reasons.append("same category")
+        if mine.route_stand_id and mine.route_stand_id == other.route_stand_id:
+            circumstances += 0.1
+            reasons.append("same route")
+
+    blended = 0.7 * text + 0.3 * circumstances if circumstances else 0
+    return round(max(subject, blended) * 100), reasons
+
+
+def _minutes(moment: time) -> int:
+    return moment.hour * 60 + moment.minute
+
+
 def duplicate_candidates(db: Session, complaint: Complaint) -> list[DuplicateCandidate]:
     """Earlier registered complaints against the same vehicle, the most alike first.
 
@@ -176,10 +222,9 @@ def duplicate_candidates(db: Session, complaint: Complaint) -> list[DuplicateCan
             )
         ).all()
     )
-    mine = (complaint.subject or "").lower()
     candidates = []
     for other in earlier:
-        match = round(SequenceMatcher(None, mine, (other.subject or "").lower()).ratio() * 100)
+        match, reasons = _likeness(complaint, other)
         candidates.append(
             DuplicateCandidate(
                 id=other.id,
@@ -187,6 +232,7 @@ def duplicate_candidates(db: Session, complaint: Complaint) -> list[DuplicateCan
                 subject=other.subject,
                 status=other.status,
                 match=match,
+                reasons=reasons,
                 link_type=chosen.get(other.id),
                 must_decide=match >= MUST_DECIDE_MATCH,
             )

@@ -150,7 +150,8 @@ class DuplicateCandidate(BaseModel):
     reference_number: str
     subject: str | None
     status: ComplaintStatus
-    match: int  # 0 to 100, how alike the two subjects are
+    match: int  # 0 to 100, how alike the two complaints are
+    reasons: list[str]  # what they share besides the bus, for the officer
     link_type: DuplicateLinkType | None  # L1's choice so far, if any
     must_decide: bool  # a close match has to be decided before forwarding; a weak one is shown but optional
 

@@ -28,6 +28,9 @@ export function DuplicatePanel({
               Possible duplicate: {candidate.reference}, {candidate.subject ?? "no subject"}, {candidate.match}% match
               {candidate.mustDecide ? "" : " (optional, a weak match)"}
             </p>
+            {candidate.reasons.length > 0 && (
+              <p className="-mt-1.5 text-[0.75rem] text-amber-900">Also: {candidate.reasons.join(", ")}.</p>
+            )}
             <ChoiceGroup
               label={`Duplicate check for ${candidate.reference}`}
               choices={choices}

@@ -128,6 +128,7 @@ export type DuplicateCandidate = {
   reference: string;
   subject: string | null;
   match: number; // 0 to 100
+  reasons: string[]; // what the two share besides the bus
   choice: DuplicateChoice | null;
   mustDecide: boolean; // a close match must be decided before forwarding; a weak one is optional
 };
