@@ -9,6 +9,7 @@ from app.api.deps import error, get_current_principal, require_roles
 from app.core.enums import ComplaintStatus, PersonType
 from app.db.session import get_db
 from app.schemas.admin_users import MAX_ID, NoNul
+from app.schemas.l1_bus_history import BusHistory, Period
 from app.schemas.l1_dashboard import ComplaintPage, ListFilter, ReferenceHit, Scope, TargetFilter
 from app.schemas.l1_complaints import (
     AttachmentOut,
@@ -25,6 +26,7 @@ from app.schemas.l1_complaints import (
     TargetOption,
     VehicleLookup,
 )
+from app.services import bus_history_service as bus_history
 from app.services import complaint_attachment_service as attachments
 from app.services import complaint_intake_service as intake
 from app.services import complaint_list_service as lists
@@ -74,6 +76,19 @@ def find_permit(number: Annotated[str, NoNul, Query(min_length=1, max_length=40)
     if vehicle is None:
         raise error(404, "permit_not_found", "No permit on record has that number.")
     return lookup.vehicle_lookup(db, vehicle)
+
+
+@router.get("/lookup/bus-history", response_model=BusHistory)
+def bus_history_for(
+    number: Annotated[str, NoNul, Query(min_length=1, max_length=20)],
+    period: Period = "12m",
+    exclude_id: Annotated[int | None, Query(ge=1, le=MAX_ID)] = None,
+    db: Session = Depends(get_db),
+) -> BusHistory:
+    vehicle = lookup.find_vehicle(db, number)
+    if vehicle is None:
+        raise error(404, "vehicle_not_found", "No vehicle on record has that number.")
+    return bus_history.history(db, vehicle.id, period=period, exclude_id=exclude_id)
 
 
 @router.get("/lookup/people", response_model=list[PersonLookup])

@@ -31,6 +31,7 @@ import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
 import { ForwardPreview } from "./ForwardPreview";
 import { PriorityHint } from "./PriorityHint";
+import { BusHistory } from "./BusHistory";
 import { RejectPanel } from "./RejectPanel";
 import { NOTHING_REPORTED, ReportedDetailsFields, ReportedSummary } from "./ReportedDetailsFields";
 import { SelectedBusDetails } from "./SelectedBusDetails";
@@ -608,7 +609,10 @@ export function ComplaintForm({
         </div>
       )}
       {record ? (
-        <SelectedBusDetails record={record} busy={busy} onChange={clearBus} onSearch={() => setLookupOpen(true)} />
+        <>
+          <SelectedBusDetails record={record} busy={busy} onChange={clearBus} onSearch={() => setLookupOpen(true)} />
+          <BusHistory key={record.busNumber} number={record.busNumber} excludeId={saved?.id} />
+        </>
       ) : (
         <>
           <div className="grid gap-3.5 sm:grid-cols-3">
@@ -732,6 +736,7 @@ export function ComplaintForm({
               </span>
             </div>
           )}
+          {vehicle && <BusHistory key={vehicle.id} number={vehicle.number} excludeId={saved?.id} />}
           {vehicleMissing && (
             <Note tone="alert">
               No vehicle on record has that number. Check the number and try again. A missing record is added by the

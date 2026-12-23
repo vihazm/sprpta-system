@@ -284,6 +284,26 @@ export async function lookupPermit(number: string) {
   return mapData(result, toVehicle);
 }
 
+export type HistoryPeriod = "7d" | "30d" | "90d" | "12m" | "all";
+
+export type BusHistoryRecord = {
+  total: number;
+  by_status: { status: "incomplete" | "forwarded" | "rejected"; count: number }[];
+  confirmed: number;
+  unconfirmed: number;
+  top_category: string | null;
+  latest_date: string | null;
+  repeated_categories: string[];
+  risk: "Low" | "Moderate" | "High";
+  risk_reason: string;
+};
+
+export function loadBusHistory(number: string, period: HistoryPeriod, excludeId?: number) {
+  const params = new URLSearchParams({ number, period });
+  if (excludeId) params.set("exclude_id", String(excludeId));
+  return api<BusHistoryRecord>(`${COMPLAINTS}/lookup/bus-history?${params}`);
+}
+
 export async function searchPeople(search: string, type?: PersonType) {
   const params = new URLSearchParams({ search });
   if (type) params.set("person_type", type);
