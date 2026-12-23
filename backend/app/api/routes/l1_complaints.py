@@ -31,6 +31,7 @@ from app.services import complaint_attachment_service as attachments
 from app.services import complaint_intake_service as intake
 from app.services import complaint_list_service as lists
 from app.services import complaint_lookup_service as lookup
+from app.services import intake_service as intakes
 from app.services import priority_service as priority
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
@@ -175,9 +176,11 @@ def update_complaint(
     db: Session = Depends(get_db),
 ) -> ComplaintOut:
     try:
-        return intake.update_complaint(db, user, complaint_id, body)
+        saved = intake.update_complaint(db, user, complaint_id, body)
     except ComplaintError as exc:
         raise _fail(exc) from None
+    intakes.note_corrections(db, user, complaint_id)
+    return saved
 
 
 @router.post("/{complaint_id}/incomplete", response_model=ComplaintOut)
