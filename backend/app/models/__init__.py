@@ -16,6 +16,7 @@ from app.models.complaint import (
 from app.models.duty_record import ComplaintDutySnapshot, DailyTrip, OwnerAssignment, TripDuty
 from app.models.health_check import HealthCheck
 from app.models.health_event import HealthEvent
+from app.models.intake import ComplaintIntake, IntakeCorrection, IntakeReading
 from app.models.master_data import (
     ComplaintCategory,
     ComplaintCategoryTarget,
@@ -48,6 +49,7 @@ __all__ = [
     "ComplaintCategory",
     "ComplaintCategoryTarget",
     "ComplaintDutySnapshot",
+    "ComplaintIntake",
     "ComplaintMedium",
     "ComplaintTargetType",
     "DailyTrip",
@@ -56,6 +58,8 @@ __all__ = [
     "HealthCheck",
     "HealthEvent",
     "ImplementationRecord",
+    "IntakeCorrection",
+    "IntakeReading",
     "MessageTemplate",
     "OtpCode",
     "OutboundMessage",
