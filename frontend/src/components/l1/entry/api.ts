@@ -324,6 +324,15 @@ export function checkForward(id: number) {
   return api<string[]>(`${COMPLAINTS}/${id}/forward-check`);
 }
 
+export type PrioritySuggestion = { severity_id: number; severity: string; reason: string; urgent: boolean };
+
+export function suggestPriority(fields: ComplaintFields) {
+  return api<PrioritySuggestion | null>(`${COMPLAINTS}/priority-suggestion`, {
+    method: "POST",
+    body: { subject: fields.subject, description: fields.description, category_id: fields.categoryId },
+  });
+}
+
 export async function rejectComplaint(
   id: number,
   rejection: { type: RejectionType; reason: string; earlierReference: string },

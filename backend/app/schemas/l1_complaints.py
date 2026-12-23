@@ -69,6 +69,19 @@ class ComplaintForm(BaseModel):
     reported: ReportedDetails = Field(default_factory=ReportedDetails)
 
 
+class PriorityQuery(BaseModel):
+    subject: Text = Field(default="", max_length=200)
+    description: Text = Field(default="", max_length=5000)
+    category_id: Id | None = None
+
+
+class PrioritySuggestion(BaseModel):
+    severity_id: int
+    severity: str
+    reason: str
+    urgent: bool  # the most severe level: the form also shows a safety warning
+
+
 class RejectBody(BaseModel):
     rejection_type: RejectionType
     reason: Text = Field(min_length=1, max_length=1000, pattern=r"\S")

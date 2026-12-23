@@ -30,6 +30,7 @@ import {
 import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
 import { ForwardPreview } from "./ForwardPreview";
+import { PriorityHint } from "./PriorityHint";
 import { RejectPanel } from "./RejectPanel";
 import { NOTHING_REPORTED, ReportedDetailsFields, ReportedSummary } from "./ReportedDetailsFields";
 import { SelectedBusDetails } from "./SelectedBusDetails";
@@ -909,6 +910,7 @@ export function ComplaintForm({
       </div>
       <Field label="Severity *">
         <ChoiceGroup
+          key={severity}
           label="Severity"
           choices={options.severities.map((s) => ({ value: s.name, dot: severityFor(s.name) }))}
           defaultValue={severity}
@@ -919,6 +921,7 @@ export function ComplaintForm({
           Forward by: {options.severities.map((s) => `${s.name} ${forwardBy(s.forwardDays)}`).join(" · ")}. The clock
           starts at registration.
         </p>
+        <PriorityHint values={values} onUse={(severityId) => set("severityId", severityId)} />
       </Field>
       <Field label="Complaint description *" htmlFor="c-description">
         <textarea

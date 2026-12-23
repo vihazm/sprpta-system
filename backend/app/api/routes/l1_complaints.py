@@ -19,6 +19,8 @@ from app.schemas.l1_complaints import (
     DuplicateChoice,
     FormOptions,
     PersonLookup,
+    PriorityQuery,
+    PrioritySuggestion,
     RejectBody,
     TargetOption,
     VehicleLookup,
@@ -27,6 +29,7 @@ from app.services import complaint_attachment_service as attachments
 from app.services import complaint_intake_service as intake
 from app.services import complaint_list_service as lists
 from app.services import complaint_lookup_service as lookup
+from app.services import priority_service as priority
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
 
@@ -80,6 +83,12 @@ def find_people(
     db: Session = Depends(get_db),
 ) -> list[PersonLookup]:
     return lookup.search_people(db, search=search, person_type=person_type)
+
+
+@router.post("/priority-suggestion", response_model=PrioritySuggestion | None)
+def suggest_priority(body: PriorityQuery, db: Session = Depends(get_db)) -> PrioritySuggestion | None:
+    """A severity suggested from the words and category. The officer decides; nothing is saved."""
+    return priority.suggest(db, subject=body.subject, description=body.description, category_id=body.category_id)
 
 
 # ---------------------------------------------------------------- the complaint
