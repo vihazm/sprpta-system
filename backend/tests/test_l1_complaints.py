@@ -605,3 +605,31 @@ def test_a_permit_number_finds_its_vehicle(client, db, lists):
     assert client.get(f"{URL}/lookup/permit", params={"number": "%"}).status_code == 404  # not a wildcard
     client.post("/api/auth/logout")
     assert client.get(f"{URL}/lookup/permit", params={"number": "GL-BP-0101"}).status_code == 401
+
+
+# ---------------------------------------------------------------- forward preview
+
+
+def test_forward_check_lists_every_blocker_and_changes_nothing(client, db, lists):
+    saved = client.post(URL, json={"subject": "Late bus"}).json()
+
+    blockers = client.get(f"{URL}/{saved['id']}/forward-check").json()
+
+    assert len(blockers) == 1 and blockers[0].startswith("Still needed before forwarding:")
+    assert client.get(f"{URL}/{saved['id']}").json()["status"] == "draft"
+
+
+def test_forward_check_agrees_with_forward(client, db, lists):
+    saved = new_draft(client, lists)
+    lists.officer.is_active = False
+    db.commit()
+
+    blockers = client.get(f"{URL}/{saved['id']}/forward-check").json()
+    refused = client.post(f"{URL}/{saved['id']}/forward")
+    assert [refused.json()["detail"]["message"]] == blockers
+
+    lists.officer.is_active = True
+    db.commit()
+    assert client.get(f"{URL}/{saved['id']}/forward-check").json() == []
+    assert client.post(f"{URL}/{saved['id']}/forward").status_code == 200
+    assert client.get(f"{URL}/{saved['id']}/forward-check").json() == ["This complaint has already left Level 1."]

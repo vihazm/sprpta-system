@@ -14,6 +14,7 @@ import type { TripDetails } from "@/components/l1/lookup/types";
 import { notify } from "@/lib/notify";
 import { validateIdentifier } from "@/lib/validators";
 import {
+  checkForward,
   decideDuplicate,
   forwardComplaint,
   keepIncomplete,
@@ -28,6 +29,7 @@ import {
 } from "./api";
 import { ComplaintTargetPicker } from "./ComplaintTargetPicker";
 import { DuplicatePanel } from "./DuplicatePanel";
+import { ForwardPreview } from "./ForwardPreview";
 import { RejectPanel } from "./RejectPanel";
 import { SelectedBusDetails } from "./SelectedBusDetails";
 import type {
@@ -142,6 +144,8 @@ export function ComplaintForm({
   const [candidates, setCandidates] = useState<DuplicateCandidate[]>([]);
   const [busy, setBusy] = useState(false);
   const [finished, setFinished] = useState<SavedComplaint | null>(null);
+  // The forward preview, kept with the values it was worked out for so that an edit hides it.
+  const [preview, setPreview] = useState<{ of: ComplaintFields; blockers: string[] } | null>(null);
   const [touched, setTouched] = useState({ mobile: false, email: false });
   const [formKey, setFormKey] = useState(0); // remounts the choice buttons after a reset or a load
   const saving = useRef<Promise<SavedComplaint | null> | null>(null);
@@ -316,6 +320,7 @@ export function ComplaintForm({
     const result = await decideDuplicate(saved.id, candidateId, choice);
     if (!result.ok) return fail("Could not save the choice", result);
     setCandidates(result.data);
+    setPreview(null);
   }
 
   async function attach(file: File) {
@@ -412,6 +417,18 @@ export function ComplaintForm({
           ? "Choose what each one is below."
           : "Nothing earlier on this bus looks like this complaint.",
       );
+    });
+  }
+
+  async function previewForward() {
+    if (!valid()) return;
+    await once(async () => {
+      const complaint = await ensureSaved();
+      if (!complaint) return;
+      const [check, found] = await Promise.all([checkForward(complaint.id), loadDuplicates(complaint.id)]);
+      if (found.ok) setCandidates(found.data);
+      if (!check.ok) return fail("Could not check the complaint", check);
+      setPreview({ of: values, blockers: check.data });
     });
   }
 
@@ -977,8 +994,14 @@ export function ComplaintForm({
           <Icon name="copy" />
           Check duplicates
         </PillButton>
+        <PillButton disabled={busy} onClick={previewForward}>
+          <Icon name="check" />
+          Check before forwarding
+        </PillButton>
         <span className={muted}>A draft has no reference number yet. Incomplete issues one and pauses the clock.</span>
       </div>
+
+      {preview?.of === values && <ForwardPreview blockers={preview.blockers} />}
 
       <RejectPanel suggestedEarlier={markedDuplicate} busy={busy} onReject={reject} />
 

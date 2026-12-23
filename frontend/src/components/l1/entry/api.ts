@@ -272,6 +272,11 @@ export async function forwardComplaint(id: number) {
   return mapData(await api<ApiComplaint>(`${COMPLAINTS}/${id}/forward`, { method: "POST" }), toComplaint);
 }
 
+/** What still blocks forwarding; nothing is changed. */
+export function checkForward(id: number) {
+  return api<string[]>(`${COMPLAINTS}/${id}/forward-check`);
+}
+
 export async function rejectComplaint(
   id: number,
   rejection: { type: RejectionType; reason: string; earlierReference: string },

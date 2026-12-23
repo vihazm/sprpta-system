@@ -166,6 +166,14 @@ def save_incomplete(
         raise _fail(exc) from None
 
 
+@router.get("/{complaint_id}/forward-check", response_model=list[str])
+def forward_check(complaint_id: ComplaintId, db: Session = Depends(get_db)) -> list[str]:
+    try:
+        return intake.forward_check(db, complaint_id)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+
+
 @router.post("/{complaint_id}/forward", response_model=ComplaintOut)
 def forward(
     complaint_id: ComplaintId, user: Principal = Depends(get_current_principal), db: Session = Depends(get_db)
