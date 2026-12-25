@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { formatToday, greeting } from "@/components/dashboard/dates";
 import { DashboardHero, HeroButton } from "@/components/dashboard/DashboardHero";
 import { Icon } from "@/components/dashboard/icons";
-import type { FormOptions } from "@/components/l1/entry/types";
 import { loadOverview, type Analytics } from "./api";
 import { useDashboard } from "./DashboardData";
 import { DeadlineCard, type Deadlines } from "./DeadlineCard";
@@ -14,18 +13,16 @@ import { ComplaintsByTarget } from "./ComplaintsByTarget";
 import { NeedsAttention } from "./NeedsAttention";
 import { PassedToLevel2 } from "./PassedToLevel2";
 import { PortalQueue } from "./PortalQueue";
-import { QuickEntry } from "./QuickEntry";
 import { QuickLookup } from "./QuickLookup";
 import { ReferenceFinder } from "./ReferenceFinder";
 import { RecentlyForwarded } from "./RecentlyForwarded";
-import { RecommendationForm } from "./RecommendationForm";
 import { TransportSeverity } from "./TransportSeverity";
 import type { DashboardOverview } from "./types";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-// The lower cards (sources, passed to Level 2, transport and severity, recently forwarded). They are read again
-// whenever the dashboard numbers are, for example after a complaint was forwarded.
+// The overview cards (recently forwarded, passed to Level 2, sources, transport and severity). They are read again
+// whenever the dashboard numbers are.
 function useOverview(trigger: unknown, initial?: DashboardOverview): DashboardOverview | undefined {
   const [overview, setOverview] = useState<DashboardOverview | undefined>(initial);
   const firstShown = useRef(initial !== undefined); // the page came with these already
@@ -51,7 +48,6 @@ function useOverview(trigger: unknown, initial?: DashboardOverview): DashboardOv
 export type DashboardInitial = {
   overview?: DashboardOverview;
   analytics?: Analytics;
-  options?: FormOptions;
   deadlines?: Deadlines;
 };
 
@@ -102,38 +98,36 @@ export function DashboardView({ name, initial }: { name: string; initial: Dashbo
         }
       />
 
+      {/* what needs action first, then what was sent on, then the month's statistics */}
       <div className="grid grid-cols-1 gap-4 min-[1200px]:grid-cols-12">
-        <QuickEntry className="min-[1200px]:col-span-8" options={initial.options} />
-        <div className="flex min-w-0 flex-col gap-4 min-[1200px]:col-span-4">
-          <NeedsAttention summary={data} error={error} onRetry={refresh} />
+        <NeedsAttention summary={data} error={error} onRetry={refresh} className="min-[1200px]:col-span-7" />
+        <div className="flex min-w-0 flex-col gap-4 min-[1200px]:col-span-5">
           <PortalQueue
             submissions={data?.portal ?? []}
             waiting={data?.queues.portal ?? 0}
             loaded={!loading && data !== null}
             className="flex-1"
           />
+          <QuickLookup />
         </div>
 
         <DeadlineCard trigger={data} initial={initial.deadlines} className="min-[1200px]:col-span-12" />
-        <ComplaintsByTarget counts={data?.byTarget} className="min-[1200px]:col-span-12" />
-        <ComplaintAnalytics className="min-[1200px]:col-span-12" initial={initial.analytics} />
+        <RecentlyForwarded cases={overview?.forwarded} className="min-[1200px]:col-span-12" />
 
-        <RecommendationForm className="min-[1200px]:col-span-4" initialMediums={initial.options?.mediums} />
+        <PassedToLevel2 areas={overview?.areas} className="min-[1200px]:col-span-12" />
         <ComplaintSources
           sources={overview?.sources}
           busiest={overview?.busiestWeek}
-          className="min-[1200px]:col-span-4"
+          className="min-[1200px]:col-span-6"
         />
-        <QuickLookup className="min-[1200px]:col-span-4" />
-
-        <PassedToLevel2 areas={overview?.areas} className="min-[1200px]:col-span-7" />
         <TransportSeverity
           transport={overview?.transport}
           severity={overview?.severity}
-          className="min-[1200px]:col-span-5"
+          className="min-[1200px]:col-span-6"
         />
 
-        <RecentlyForwarded cases={overview?.forwarded} className="min-[1200px]:col-span-12" />
+        <ComplaintsByTarget counts={data?.byTarget} className="min-[1200px]:col-span-12" />
+        <ComplaintAnalytics className="min-[1200px]:col-span-12" initial={initial.analytics} />
       </div>
     </div>
   );

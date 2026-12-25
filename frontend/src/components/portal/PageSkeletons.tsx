@@ -159,12 +159,13 @@ export function StatisticsSkeleton() {
 }
 
 const l1Dashboard: Cell[] = [
-  [8, "min-h-[32rem]"], [4, "min-h-[32rem]"],
+  [7, "min-h-[32rem]"], [5, "min-h-[32rem]"],
+  [12, "min-h-[10rem]"],
+  [12, "min-h-[10rem]"],
+  [12, "min-h-[14rem]"],
+  [6, "min-h-[18rem]"], [6, "min-h-[18rem]"],
   [12, "min-h-[8rem]"],
   [12, "min-h-[16rem]"],
-  [4, "min-h-[18rem]"], [4, "min-h-[18rem]"], [4, "min-h-[18rem]"],
-  [7, "min-h-[14rem]"], [5, "min-h-[14rem]"],
-  [12, "min-h-[10rem]"],
 ];
 
 const l2Dashboard: Cell[] = [
