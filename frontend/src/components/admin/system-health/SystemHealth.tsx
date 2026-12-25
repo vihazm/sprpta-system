@@ -3,18 +3,17 @@ import { Card, muted } from "@/components/dashboard/ui";
 import { BackupTile } from "./BackupTile";
 import { ChecksTile } from "./ChecksTile";
 import { FileStorageTile } from "./FileStorageTile";
-import { PendingTile } from "./PendingTile";
 import { RecentEvents } from "./RecentEvents";
 import { ServiceTile } from "./ServiceTile";
 import { UptimeTile } from "./UptimeTile";
+import { UsageTile } from "./UsageTile";
 import { getSystemHealth } from "./live-data";
-import { PENDING_SERVICES, buildMetrics } from "./metrics";
+import { buildMetrics, buildUsage } from "./metrics";
 import { heroServices } from "./status";
 
 // The content of the administrator's System health page (UI-AD-07). One column on
-// narrow screens, a 12-column bento grid from 1200px up. The web app, the API, the
-// database, file storage and backups are real; the AI service and messaging show as
-// "not set up" until they exist.
+// narrow screens, a 12-column bento grid from 1200px up. The web app, the API and the
+// database are timed; file storage, backups, the AI model and messages are read as they are.
 export async function SystemHealth() {
   const data = await getSystemHealth();
 
@@ -45,8 +44,8 @@ export async function SystemHealth() {
         ))}
         <FileStorageTile storage={data.fileStorage} className="min-[1200px]:col-span-3" />
         <BackupTile backup={data.lastBackup} className="min-[1200px]:col-span-3" />
-        {PENDING_SERVICES.map((service) => (
-          <PendingTile key={service.name} {...service} className="min-[1200px]:col-span-3" />
+        {buildUsage(data).map((usage) => (
+          <UsageTile key={usage.name} {...usage} className="min-[1200px]:col-span-3" />
         ))}
 
         <RecentEvents events={data.events} className="min-[1200px]:col-span-7" />

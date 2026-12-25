@@ -1,14 +1,20 @@
 """The only place that talks to the embedding model.
 
-Swap the model or host through the AI_* settings, or replace the function below.
+Swap the model or host through the AI_* settings, or replace the function below. Every request is noted in
+ai_calls (how it ended and how long it took, never its text) for the System health page.
 """
 
 import json
+import logging
 import time
 
 import httpx
 
 from app.core.config import settings
+from app.db.session import SessionLocal
+from app.models import AiCall
+
+log = logging.getLogger(__name__)
 
 
 class AiUnavailable(Exception):
@@ -23,7 +29,30 @@ def new_deadline() -> float:
     return time.monotonic() + settings.ai_timeout_seconds
 
 
+def _note(kind: str, outcome: str, started: float) -> None:
+    """Record one request in its own short transaction. Failing to record never fails the request."""
+    try:
+        with SessionLocal() as db:
+            db.add(AiCall(kind=kind, outcome=outcome, duration_ms=int((time.monotonic() - started) * 1000)))
+            db.commit()
+    except Exception:
+        log.warning("The AI request could not be recorded.", exc_info=True)
+
+
 def _post(path: str, payload: dict, deadline: float) -> dict:
+    kind, started, outcome = path.rsplit("/", 1)[-1], time.monotonic(), "failed"
+    try:
+        data = _send(path, payload, deadline)
+        outcome = "ok"
+        return data
+    except AiTimeout:
+        outcome = "timeout"
+        raise
+    finally:
+        _note(kind, outcome, started)
+
+
+def _send(path: str, payload: dict, deadline: float) -> dict:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise AiTimeout("Response limit reached")

@@ -1,5 +1,6 @@
 """Import every model here so Alembic and metadata.create_all see them."""
 
+from app.models.ai_call import AiCall
 from app.models.area import Area
 from app.models.audit_log import AuditLog
 from app.models.auth_session import AuthSession
@@ -38,6 +39,7 @@ from app.models.usage_log import UsageLog
 from app.models.user import User
 
 __all__ = [
+    "AiCall",
     "Area",
     "AuditLog",
     "AuthSession",

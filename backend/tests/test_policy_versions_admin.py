@@ -32,7 +32,7 @@ def upload(client, label="v1"):
     return response.json()
 
 
-def test_without_the_policy_tables_every_request_explains_the_setup(client, db):
+def test_without_the_policy_tables_every_request_explains_the_setup(client, db, no_ai_tables):
     signed_in_admin(db, client)
     for response in (
         client.get(PATH),
@@ -162,3 +162,23 @@ def test_a_review_may_keep_up_to_400_clauses(client, db, ai_tables):
     clause = {"ref": "DEMO-01", "page_start": 1, "page_end": 1, "text": "Rule."}
     assert client.put(f"{PATH}/{version}/review", json={"clauses": [clause] * 400}).status_code == 200
     assert client.put(f"{PATH}/{version}/review", json={"clauses": [clause] * 401}).status_code == 422
+
+
+def test_the_dashboard_counts_policy_versions(client, db, ai_tables, monkeypatch):
+    monkeypatch.setattr(ai_adapter, "embed", fake_embed)
+    signed_in_admin(db, client)
+    clauses = [{"ref": "DEMO-01", "page_start": 1, "page_end": 1, "text": "First rule."}]
+    active = upload(client, "v1")["version_id"]
+    client.put(f"{PATH}/{active}/review", json={"clauses": clauses})
+    client.post(f"{PATH}/{active}/index")
+    client.post(f"{PATH}/{active}/activate?approval_confirmed=true")
+    upload(client, "v2")
+
+    assert client.get("/api/admin/dashboard").json()["policy"] == {
+        "active_versions": 1, "clauses": 1, "drafts_waiting": 1, "failed_scans": 0,
+    }
+
+
+def test_the_dashboard_still_loads_without_the_policy_tables(client, db, no_ai_tables):
+    signed_in_admin(db, client)
+    assert client.get("/api/admin/dashboard").json()["policy"] is None

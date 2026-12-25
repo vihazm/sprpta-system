@@ -4,7 +4,11 @@ import { useState, type FormEvent } from "react";
 import { ROLE_LABEL } from "@/lib/roles";
 import { notify } from "@/lib/notify";
 import { Card, eyebrow, muted } from "@/components/dashboard/ui";
-import { createUser, unlockUser, updateUser } from "./api";
+import { createUser, sendPasswordLink, unlockUser, updateUser } from "./api";
+import { PasswordField } from "./PasswordField";
+import { MIN_PASSWORD_LENGTH, generatePassword } from "./password";
+import { UserAccess } from "./UserAccess";
+import { UserHistory } from "./UserHistory";
 import { Field, iconButton, inputClass } from "@/components/dashboard/controls";
 import { formatDay, formatWhen } from "./format";
 import { Icon } from "@/components/dashboard/icons";
@@ -13,14 +17,6 @@ import type { AreaOfficer, StaffRole, StaffUser } from "./types";
 
 // Pre-fills a new user, for example when assigning an officer to an uncovered area.
 export type Preset = { role: StaffRole; areaId: number };
-
-const PASSWORD_LETTERS = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no look-alikes
-const MIN_PASSWORD_LENGTH = 8;
-
-function generatePassword() {
-  const random = crypto.getRandomValues(new Uint8Array(12));
-  return Array.from(random, (n) => PASSWORD_LETTERS[n % PASSWORD_LETTERS.length]).join("");
-}
 
 // The panel beside the directory: edits one account, or starts a new one when `user` is null.
 export function EditUserPanel({
@@ -43,6 +39,8 @@ export function EditUserPanel({
   const [areaId, setAreaId] = useState<number | null>(user?.areaId ?? preset?.areaId ?? null);
   const [active, setActive] = useState(user ? user.status !== "inactive" : true);
   const [busy, setBusy] = useState(false);
+  const [emailLink, setEmailLink] = useState(false); // new users only
+  const [version, setVersion] = useState(0); // reads the history again after a password action
 
   // What is wrong with the form, if anything. The server checks again and has the final say.
   function problem() {
@@ -69,7 +67,11 @@ export function EditUserPanel({
       return notify.error(user ? "Could not save changes" : "Could not create user", result.message);
     }
     if (user) notify.success("Changes saved", `${form.name} was updated.`);
-    else notify.success("User created", `${form.name} can now sign in.`);
+    else {
+      const link = emailLink && form.login.includes("@") ? await sendPasswordLink(result.data.id) : null;
+      if (link && !link.ok) notify.error("User created, but the link was not sent", link.message);
+      else notify.success("User created", link ? `A set-password link was emailed to ${form.name}.` : `${form.name} can now sign in.`);
+    }
     onSaved();
   }
 
@@ -113,25 +115,16 @@ export function EditUserPanel({
         </Field>
 
         {!user && (
-          <Field label="First password" htmlFor="user-password">
-            <div className="flex gap-2">
-              <input
-                id="user-password"
-                className={`${inputClass} min-w-0 flex-1`}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                onClick={() => setPassword(generatePassword())}
-                className="focus-ring h-11 cursor-pointer rounded-full border-[1.5px] border-[#E5E7EB] bg-white px-4 text-[0.78rem] font-bold text-slate-ink transition-colors hover:border-crimson hover:text-crimson"
-              >
-                Generate
-              </button>
-            </div>
+          <>
+            <PasswordField id="user-password" label="First password" value={password} onChange={setPassword} />
             <p className={muted}>Give it to them securely. It is not shown again.</p>
-          </Field>
+            {login.includes("@") && (
+              <label className="flex items-center gap-2 text-[0.78rem] font-semibold">
+                <input type="checkbox" checked={emailLink} onChange={(e) => setEmailLink(e.target.checked)} />
+                Email them a link to choose their own password
+              </label>
+            )}
+          </>
         )}
 
         <Field label="Role" htmlFor="user-role">
@@ -228,6 +221,12 @@ export function EditUserPanel({
           {user && ` Created ${formatDay(user.created)}.`}
         </p>
       </form>
+      {user && (
+        <div className="mt-[0.9rem] flex flex-col gap-3">
+          <UserAccess user={user} onDone={() => setVersion((v) => v + 1)} />
+          <UserHistory userId={user.id} version={version} />
+        </div>
+      )}
     </Card>
   );
 }

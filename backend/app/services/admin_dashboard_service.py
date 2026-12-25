@@ -8,7 +8,7 @@ figures into the short list of things the administrator should deal with.
 
 from datetime import UTC, datetime, time, timedelta
 
-from sqlalchemy import distinct, exists, func, select
+from sqlalchemy import distinct, exists, func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.enums import MessageState
@@ -34,6 +34,7 @@ from app.schemas.admin_dashboard import (
     Count,
     MasterData,
     Messages,
+    PolicyLibrary,
     PortalUsers,
     Sessions,
     TimeTarget,
@@ -233,6 +234,24 @@ def message_delivery(db: Session, now: datetime) -> Messages:
     )
 
 
+def policy_library(db: Session) -> PolicyLibrary | None:
+    """Counts of policy versions. Their tables come from a setup script, not the migrations, so they may be absent."""
+    ready = db.scalar(text(
+        "SELECT to_regclass('rag_local_versions') IS NOT NULL AND to_regclass('rag_local_clauses') IS NOT NULL"
+    ))
+    if not ready:
+        return None
+    counts = db.execute(text("""
+        SELECT count(*) FILTER (WHERE status = 'active') AS active_versions,
+               (SELECT count(*) FROM rag_local_clauses c JOIN rag_local_versions v ON v.id = c.version_id
+                WHERE v.status = 'active') AS clauses,
+               count(*) FILTER (WHERE status IN ('draft', 'indexed')) AS drafts_waiting,
+               count(*) FILTER (WHERE status = 'draft' AND index_error IS NOT NULL) AS failed_scans
+        FROM rag_local_versions
+        """)).mappings().one()
+    return PolicyLibrary(**counts)
+
+
 def time_targets(db: Session) -> list[TimeTarget]:
     severities = db.scalars(select(Severity).where(Severity.is_active).order_by(Severity.rank))
     return [
@@ -317,6 +336,8 @@ def build_dashboard(db: Session) -> AdminDashboard:
         areas=areas,
         master_data=master_data_counts(db),
         messages=message_delivery(db, now),
+        policy=policy_library(db),
+        ai=system_health_service.ai_use(db, now),
         complaints=complaint_volume(db, now),
         time_targets=time_targets(db),
     )

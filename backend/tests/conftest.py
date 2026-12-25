@@ -75,7 +75,7 @@ def _clean():
             text(
                 "TRUNCATE usage_logs, auth_sessions, users, complainant_accounts, areas, "
                 "health_checks, health_events, people, severities, complaint_categories, "
-                "complaint_mediums, system_settings "
+                "complaint_mediums, system_settings, ai_calls "
                 "RESTART IDENTITY CASCADE"
             )
         )
@@ -89,20 +89,31 @@ def db():
         yield session
 
 
-@pytest.fixture
-def ai_tables(db):
-    """The local AI tables come from a setup script, not the migrations: build them for one test, drop them after."""
-    setup = Path(__file__).resolve().parents[1] / "app/scripts/setup_ai1_local.sql"
-    with db.get_bind().connect() as connection:
-        connection.execution_options(isolation_level="AUTOCOMMIT")
-        connection.exec_driver_sql(setup.read_text(encoding="utf-8-sig"))
-    yield
+_AI_TABLES = "ai_suggestion_clauses, ai_suggestions, rag_local_clauses, rag_local_versions"
+
+
+def _run_sql(db, sql: str) -> None:
     db.rollback()
     with db.get_bind().connect() as connection:
         connection.execution_options(isolation_level="AUTOCOMMIT")
-        connection.exec_driver_sql(
-            "DROP TABLE IF EXISTS ai_suggestion_clauses, ai_suggestions, rag_local_clauses, rag_local_versions"
-        )
+        connection.exec_driver_sql(sql)
+
+
+@pytest.fixture
+def ai_tables(db):
+    """The AI tables (migration 0016), emptied before and after one test."""
+    _run_sql(db, f"TRUNCATE {_AI_TABLES} RESTART IDENTITY")
+    yield
+    _run_sql(db, f"TRUNCATE {_AI_TABLES} RESTART IDENTITY")
+
+
+@pytest.fixture
+def no_ai_tables(db):
+    """A database without pgvector: the AI tables are dropped for one test and made again after it."""
+    _run_sql(db, f"DROP TABLE IF EXISTS {_AI_TABLES}")
+    yield
+    setup = Path(__file__).resolve().parents[1] / "app/scripts/setup_ai1_local.sql"
+    _run_sql(db, setup.read_text(encoding="utf-8-sig"))
 
 
 @pytest.fixture
