@@ -3,7 +3,9 @@
 Reading is done by the database (filtering, counting, paging). Creating and
 editing enforce the rules the database cannot explain in words: a login is
 unique across staff and complainants, a Level 2 officer needs a free area, and
-administrators cannot deactivate themselves or change their own role.
+administrators cannot deactivate themselves or change their own role. Every change
+is written to the audit trail, which is also the change history shown on the page.
+Passwords are never written there.
 """
 
 from datetime import UTC, datetime
@@ -12,12 +14,14 @@ from sqlalchemy import and_, distinct, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.identifiers import normalise_identifier
 from app.core.roles import UserRole
-from app.core.security import hash_password
-from app.models import Area, AuthSession, ComplainantAccount, User
+from app.core.security import create_password_link_token, hash_password
+from app.models import Area, AuditLog, AuthSession, ComplainantAccount, User
 from app.schemas.admin_users import (
     AreaCoverage,
+    HistoryEntry,
     NewUser,
     UserChanges,
     UserFields,
@@ -25,8 +29,11 @@ from app.schemas.admin_users import (
     UserOut,
     UsersSummary,
 )
+from app.services import audit_service, messaging_service
+from app.services.auth_service import Principal
 
 PAGE_SIZE = 10
+HISTORY_SHOWN = 20
 
 
 class UserError(Exception):
@@ -208,7 +215,21 @@ def _checked_login_and_area(
     return login, area.id
 
 
-def create_user(db: Session, admin_id: int, data: NewUser) -> UserOut:
+def _audit(db: Session, admin: Principal, action: str, user_id: int, **details) -> None:
+    audit_service.record(
+        db, admin, action=f"user.{action}", entity_type="users", entity_id=user_id, details=details or None
+    )
+
+
+def _end_sessions(db: Session, user_id: int, reason: str, keep: int | None = None) -> None:
+    db.execute(
+        update(AuthSession)
+        .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None), AuthSession.id != (keep or 0))
+        .values(revoked_at=datetime.now(UTC), revoke_reason=reason)
+    )
+
+
+def create_user(db: Session, admin: Principal, data: NewUser) -> UserOut:
     login, area_id = _checked_login_and_area(db, data, user=None, active=True)
     user = User(
         full_name=data.full_name.strip(),
@@ -216,9 +237,15 @@ def create_user(db: Session, admin_id: int, data: NewUser) -> UserOut:
         password_hash=hash_password(data.password),
         role=data.role,
         area_id=area_id,
-        created_by=admin_id,
+        created_by=admin.id,
     )
     db.add(user)
+    try:
+        db.flush()  # the audit row needs the new id
+    except IntegrityError:
+        db.rollback()
+        raise UserError(409, "conflict", "This was just changed by someone else. Refresh and try again.") from None
+    _audit(db, admin, "create", user.id, role=user.role.value)
     _commit(db)
     return get_user(db, user.id)
 
@@ -230,13 +257,13 @@ def _find(db: Session, user_id: int) -> User:
     return user
 
 
-def update_user(db: Session, admin_id: int, user_id: int, data: UserChanges) -> UserOut:
+def update_user(db: Session, admin: Principal, user_id: int, data: UserChanges) -> UserOut:
     user = _find(db, user_id)
     login, area_id = _checked_login_and_area(db, data, user=user, active=data.is_active)
 
     # Only an active administrator gets here, so refusing these two changes to your own account
     # also guarantees that at least one administrator always stays active.
-    if user.id == admin_id:
+    if user.id == admin.id:
         if not data.is_active:
             raise UserError(409, "cannot_deactivate_self", "You cannot deactivate your own account.")
         if data.role != user.role:
@@ -244,24 +271,75 @@ def update_user(db: Session, admin_id: int, user_id: int, data: UserChanges) -> 
 
     if user.is_active and not data.is_active:
         # Switching someone off ends their sessions at once.
-        db.execute(
-            update(AuthSession)
-            .where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
-            .values(revoked_at=datetime.now(UTC), revoke_reason="deactivated")
-        )
+        _end_sessions(db, user.id, "deactivated")
 
-    user.full_name = data.full_name.strip()
-    user.login = login
-    user.role = data.role
-    user.area_id = area_id
+    new = {"full_name": data.full_name.strip(), "login": login, "role": data.role, "area_id": area_id}
+    changed = [name for name, value in new.items() if getattr(user, name) != value]
+    switched = user.is_active != data.is_active
+    for name, value in new.items():
+        setattr(user, name, value)
     user.is_active = data.is_active
+    if changed:
+        _audit(db, admin, "update", user.id, changed=changed)
+    if switched:
+        _audit(db, admin, "activate" if data.is_active else "deactivate", user.id)
     _commit(db)
     return get_user(db, user.id)
 
 
-def unlock_user(db: Session, user_id: int) -> UserOut:
+def unlock_user(db: Session, admin: Principal, user_id: int) -> UserOut:
     user = _find(db, user_id)
     user.locked_until = None
     user.failed_login_count = 0
+    _audit(db, admin, "unlock", user.id)
     _commit(db)
     return get_user(db, user.id)
+
+
+def reset_password(db: Session, admin: Principal, user_id: int, password: str) -> UserOut:
+    """Set a new password and sign the person out everywhere (but not the administrator doing it)."""
+    user = _find(db, user_id)
+    user.password_hash = hash_password(password)
+    user.locked_until = None
+    user.failed_login_count = 0
+    _end_sessions(db, user.id, "password_reset", keep=admin.session_id)
+    _audit(db, admin, "password_reset", user.id)
+    _commit(db)
+    return get_user(db, user.id)
+
+
+def send_password_link(db: Session, admin: Principal, user_id: int) -> None:
+    """Email a link with which the person chooses their own password."""
+    user = _find(db, user_id)
+    if "@" not in user.login:
+        raise UserError(422, "no_email", "This person signs in with a phone number, so there is no email to send to.")
+    if not user.is_active:
+        raise UserError(409, "inactive", "Activate the account before sending a link.")
+    token = create_password_link_token(user.id, user.password_hash)
+    # In the fragment, so the token never reaches a server log.
+    link = f"{settings.web_url.rstrip('/')}/set-password#token={token}"
+    if messaging_service.send_password_link(user.login, link, settings.password_link_hours):
+        raise UserError(503, "link_not_sent", "The email could not be sent. Please try again later.")
+    _audit(db, admin, "password_link_sent", user.id)
+    _commit(db)
+
+
+def history(db: Session, user_id: int) -> list[HistoryEntry]:
+    _find(db, user_id)
+    rows = db.execute(
+        select(AuditLog, User.full_name)
+        .outerjoin(User, User.id == AuditLog.actor_user_id)
+        .where(AuditLog.entity_type == "users", AuditLog.entity_id == user_id)
+        .order_by(AuditLog.id.desc())
+        .limit(HISTORY_SHOWN)
+    ).all()
+    return [
+        HistoryEntry(
+            id=entry.id,
+            occurred_at=entry.occurred_at,
+            actor_name=name,
+            action=entry.action.removeprefix("user."),
+            changed=(entry.details or {}).get("changed", []),
+        )
+        for entry, name in rows
+    ]

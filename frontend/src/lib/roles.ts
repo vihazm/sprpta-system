@@ -105,10 +105,9 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Dashboard", href: "/admin/dashboard", icon: "dashboard" },
     { label: "Users", href: "/admin/users", icon: "users" },
     { label: "Master data", href: "/admin/master-data", icon: "database" },
+    { label: "Daily bus records", href: "/admin/daily-records", icon: "bus" },
     { label: "Message templates", href: "/admin/message-templates", icon: "message" },
-    process.env.NODE_ENV === "development"
-      ? { label: "Policy documents", href: "/admin/policies", icon: "book" }
-      : { label: "Policy documents", icon: "book" },
+    { label: "Policy documents", href: "/admin/policies", icon: "book" },
     { label: "Settings", href: "/admin/settings", icon: "sliders" },
     { label: "System health", href: "/admin/system-health", icon: "pulse" },
     { label: "Usage logs", href: "/admin/usage-logs", icon: "clock" },

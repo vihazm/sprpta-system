@@ -71,6 +71,8 @@ type ApiSystemHealth = {
   events: { title: string; detail: string | null; occurred_at: string; tone: Tone }[];
   file_storage: ApiFileStorage;
   last_backup: ApiBackup | null;
+  ai: { requests: number; timeouts: number; failed: number; average_ms: number | null };
+  messaging: { sent: number; failed: number; provider_connected: boolean };
 };
 
 export function toSystemHealth(body: ApiSystemHealth): SystemHealthData {
@@ -105,6 +107,17 @@ export function toSystemHealth(body: ApiSystemHealth): SystemHealthData {
     })),
     fileStorage: toFileStorage(body.file_storage),
     lastBackup: toBackup(body.last_backup),
+    ai: {
+      requests: body.ai.requests,
+      timeouts: body.ai.timeouts,
+      failed: body.ai.failed,
+      averageMs: body.ai.average_ms,
+    },
+    messaging: {
+      sent: body.messaging.sent,
+      failed: body.messaging.failed,
+      providerConnected: body.messaging.provider_connected,
+    },
   };
 }
 

@@ -1,14 +1,13 @@
 """Response shapes of the administrator dashboard (UI-AD-01).
 
-Only the figures the system can answer today are here; the frontend keeps sample
-data for the policy library until that module exists.
+Only the figures the system can answer today are here.
 """
 
 from typing import Literal
 
 from pydantic import BaseModel
 
-from app.schemas.system_health import Backup, FileStorage, ServiceStatus
+from app.schemas.system_health import AiUse, Backup, FileStorage, ServiceStatus
 
 
 class Count(BaseModel):
@@ -77,6 +76,15 @@ class Messages(BaseModel):
     by_type: list[Count]  # every kind of message, in the order of the templates screen
 
 
+class PolicyLibrary(BaseModel):
+    """Policy document versions, which the AI suggestions cite."""
+
+    active_versions: int
+    clauses: int  # in the active versions, the ones that can be searched
+    drafts_waiting: int  # uploaded or indexed, not activated yet
+    failed_scans: int  # drafts whose last indexing failed
+
+
 class TimeTarget(BaseModel):
     severity: str
     forward_days: int
@@ -100,5 +108,7 @@ class AdminDashboard(BaseModel):
     areas: list[AreaStatus]
     master_data: MasterData
     messages: Messages
+    policy: PolicyLibrary | None  # None where the policy tables are not set up
+    ai: AiUse
     complaints: ComplaintVolume
     time_targets: list[TimeTarget]

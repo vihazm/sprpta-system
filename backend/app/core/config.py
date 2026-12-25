@@ -26,6 +26,7 @@ class Settings(BaseSettings):
 
     # --- health checks: where the web app can be reached from the backend ---
     web_url: str = "http://localhost:3000"
+    password_link_hours: int = 24  # how long an emailed set-password link works
 
     # --- evidence files; a relative folder is inside backend/ ---
     upload_dir: str = "uploads"

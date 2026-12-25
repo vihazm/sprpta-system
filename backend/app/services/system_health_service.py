@@ -13,13 +13,17 @@ from sqlalchemy import func, literal_column, select, text
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.enums import MessageState
 from app.core.timezone import LOCAL, LOCAL_TIMEZONE
-from app.models import ComplaintAttachment, HealthCheck, HealthEvent, SystemSetting, UsageLog, User
+from app.models import AiCall, ComplaintAttachment, HealthCheck, HealthEvent, OutboundMessage, SystemSetting, UsageLog, User
 from app.schemas.system_health import (
+    AiUse,
     Backup,
     DatabaseStats,
     FileStorage,
     HealthEventOut,
+    MessageUse,
     Outage,
     ServiceStatus,
     SystemHealth,
@@ -209,9 +213,35 @@ def last_backup(db: Session, now: datetime) -> Backup | None:
     )
 
 
+def ai_use(db: Session, now: datetime) -> AiUse:
+    requests, timeouts, failed, average = db.execute(
+        select(
+            func.count(),
+            func.count().filter(AiCall.outcome == "timeout"),
+            func.count().filter(AiCall.outcome == "failed"),
+            func.avg(AiCall.duration_ms).filter(AiCall.outcome == "ok"),
+        ).where(AiCall.called_at >= now - timedelta(hours=24))
+    ).one()
+    return AiUse(
+        requests=requests, timeouts=timeouts, failed=failed,
+        average_ms=None if average is None else round(average),
+    )
+
+
+def message_use(db: Session, now: datetime) -> MessageUse:
+    total, failed = db.execute(
+        select(func.count(), func.count().filter(OutboundMessage.state == MessageState.FAILED)).where(
+            OutboundMessage.attempted_at >= now - timedelta(hours=24)
+        )
+    ).one()
+    return MessageUse(sent=total - failed, failed=failed, provider_connected=settings.email_configured)
+
+
 def build_system_health(db: Session) -> SystemHealth:
     now = datetime.now(UTC)
     return SystemHealth(
+        ai=ai_use(db, now),
+        messaging=message_use(db, now),
         checked_at=db.scalar(select(func.max(HealthCheck.checked_at))),
         services=service_statuses(db, now),
         series=_series(db, now),

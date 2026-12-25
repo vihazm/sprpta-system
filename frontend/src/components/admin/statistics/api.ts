@@ -1,3 +1,4 @@
+import { renewSession, send } from "#transport";
 import { api, type ApiResult } from "@/lib/api-client";
 
 // The call behind the Statistics and reports page, and Level 3's Statistics page, which reads the same figures. The API speaks snake_case and the components camelCase, so the
@@ -59,7 +60,7 @@ const toStage = (s: StageIn): Stage => ({
 export const ADMIN_STATISTICS = "/api/admin/statistics";
 export const L3_STATISTICS = "/api/l3/statistics";
 
-export async function loadStatistics(filters: Filters, endpoint = ADMIN_STATISTICS): Promise<ApiResult<Statistics>> {
+function query(filters: Filters) {
   const params = new URLSearchParams();
   const set = (name: string, value: string) => value && params.set(name, value);
   set("date_from", filters.from);
@@ -68,8 +69,23 @@ export async function loadStatistics(filters: Filters, endpoint = ADMIN_STATISTI
   set("category_id", filters.categoryId);
   set("severity_id", filters.severityId);
   set("medium_id", filters.mediumId);
+  return params;
+}
 
-  const result = await api<StatisticsIn>(`${endpoint}?${params}`);
+/** The report as a PDF file, or null when it could not be made. */
+export async function loadStatisticsPdf(filters: Filters): Promise<Blob | null> {
+  const path = `${ADMIN_STATISTICS}/pdf?${query(filters)}`;
+  try {
+    let res = await send(path, "GET");
+    if (res.status === 401 && (await renewSession())) res = await send(path, "GET");
+    return res.ok ? await res.blob() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadStatistics(filters: Filters, endpoint = ADMIN_STATISTICS): Promise<ApiResult<Statistics>> {
+  const result = await api<StatisticsIn>(`${endpoint}?${query(filters)}`);
   if (!result.ok) return result;
   const body = result.data;
   return {

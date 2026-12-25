@@ -6,7 +6,7 @@ import { Card, CardHeading, Chip, PillButton, muted, type ChipTone } from "@/com
 import { api, type ApiResult } from "@/lib/api-client";
 import { notify } from "@/lib/notify";
 
-// The Policy documents screen (development prototype): upload a policy PDF, correct its clauses, index them with the
+// The Policy documents screen: upload a policy PDF, correct its clauses, index them with the
 // local AI model, approve and activate the version, and test which clauses a complaint matches.
 
 type Clause = { ref: string; page_start: number; page_end: number; text: string };
@@ -202,7 +202,7 @@ export function PolicyVersions() {
         <h2 className="text-[1.25rem] font-extrabold tracking-[-0.015em]">Policy documents</h2>
         <p className={`mt-0.5 ${muted}`}>
           Upload a policy, check its clauses, index them with the local AI model and activate the version. Only active
-          versions are searched. This page works in development only.
+          versions are searched.
         </p>
       </div>
 

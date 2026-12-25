@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import (
     admin_dashboard,
     admin_duty_records,
+    admin_category_targets,
     admin_master_data,
     admin_message_templates,
     admin_settings,
@@ -76,6 +77,7 @@ app.include_router(admin_system_health.router)
 app.include_router(admin_users.router)
 app.include_router(admin_duty_records.router)
 app.include_router(admin_master_data.router)
+app.include_router(admin_category_targets.router)
 app.include_router(admin_message_templates.router)
 app.include_router(admin_statistics.router)
 app.include_router(admin_settings.router)
@@ -101,8 +103,8 @@ app.include_router(l3_ratings.router)
 app.include_router(l3_ratings.appeals_router)
 app.include_router(l3_reports.router)
 app.include_router(l3_audit.router)
+app.include_router(admin_local_policy_versions.router)
 if settings.is_development:
-    app.include_router(admin_local_policy_versions.router)
     app.include_router(l2_cases.l3_suggestion_router)
     app.include_router(officer_policies.l2_router)
     app.include_router(officer_policies.l3_router)

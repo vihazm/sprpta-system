@@ -5,7 +5,7 @@ import { Card, muted } from "@/components/dashboard/ui";
 import { ComplaintForm } from "./ComplaintForm";
 import type { FormOptions } from "./types";
 
-// The full New complaint screen (UI-L1-03): the same form as the dashboard's Quick entry.
+// The New complaint screen (UI-L1-03).
 // With ?id=12 in the address it continues that saved draft or incomplete complaint; with ?trip=5 it starts
 // a new one filled in from that daily record (Use Details in Complaint, in the Bus & Permit Lookup). With both,
 // the saved complaint's bus is replaced by that record.

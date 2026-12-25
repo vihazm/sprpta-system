@@ -5,13 +5,13 @@ import { ACCESS_COOKIE, API_URL } from "@/lib/auth-constants";
 import { statusName } from "../complaint-status";
 import { toBackup, toFileStorage, toHealthService } from "../system-health/api";
 import { heroServices } from "../system-health/status";
-import type { Count, LiveDashboardData } from "./types";
+import type { AdminDashboardData, Count } from "./types";
 
 /**
  * The dashboard figures, read for the signed-in administrator. Returns null when
  * the backend cannot be reached or says no.
  */
-export async function getLiveData(): Promise<LiveDashboardData | null> {
+export async function getLiveData(): Promise<AdminDashboardData | null> {
   const access = (await cookies()).get(ACCESS_COOKIE)?.value;
   if (!access) return null;
 
@@ -61,6 +61,13 @@ export async function getLiveData(): Promise<LiveDashboardData | null> {
       vehiclesWithoutPermit: body.master_data.vehicles_without_permit,
     },
     messages: { sent: body.messages.sent, failed: body.messages.failed, byType: body.messages.by_type },
+    policy: body.policy && {
+      activeVersions: body.policy.active_versions,
+      clauses: body.policy.clauses,
+      draftsWaiting: body.policy.drafts_waiting,
+      failedScans: body.policy.failed_scans,
+    },
+    ai: { requests: body.ai.requests, timeouts: body.ai.timeouts },
     complaints: {
       perDay: body.complaints.per_day,
       byArea: body.complaints.by_area,

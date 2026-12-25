@@ -18,8 +18,8 @@ function today() {
 
 const blank: RecommendationFields = { kind: "commendation", details: "", mediumId: null, date: "", personId: null };
 
-// A suggestion to improve the service, or praise for a person (UC-L1-11). Used by the dashboard
-// and by the full New recommendation page. L1 cannot open a recommendation again after saving it.
+// A suggestion to improve the service, or praise for a person (UC-L1-11), on the New
+// recommendation page. L1 cannot open a recommendation again after saving it.
 // `initialMediums` are the ways a recommendation can reach SPRPTA, read together with the page.
 export function RecommendationForm({ className = "", initialMediums }: { className?: string; initialMediums?: Option[] }) {
   const [values, setValues] = useState<RecommendationFields>(blank);

@@ -1,7 +1,7 @@
 """Response shapes of the administrator's System health page (UI-AD-07).
 
 The web app, the API and the database are timed by the health checks. File storage and the
-last backup are read when the page is asked for. The AI service and messaging have no source yet.
+last backup are read when the page is asked for. The AI service and messaging are counted from their logs.
 """
 
 from datetime import datetime
@@ -66,6 +66,23 @@ class Backup(BaseModel):
     stale: bool  # more than a day old, so the daily run has been missed
 
 
+class AiUse(BaseModel):
+    """Requests to the AI model in the last 24 hours."""
+
+    requests: int
+    timeouts: int
+    failed: int  # other than timeouts
+    average_ms: int | None  # of the answered ones; None when there were none
+
+
+class MessageUse(BaseModel):
+    """Messages in the last 24 hours, from the message log."""
+
+    sent: int
+    failed: int
+    provider_connected: bool  # False: nothing really leaves, messages are printed in the backend terminal
+
+
 class SystemHealth(BaseModel):
     checked_at: datetime | None  # when the newest reading was taken
     services: list[ServiceStatus]
@@ -76,3 +93,5 @@ class SystemHealth(BaseModel):
     events: list[HealthEventOut]
     file_storage: FileStorage
     last_backup: Backup | None  # None until the backup script has run once
+    ai: AiUse
+    messaging: MessageUse

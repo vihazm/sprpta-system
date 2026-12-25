@@ -15,7 +15,7 @@ from app.schemas.l1_complaint_view import ComplaintView, Detail, TimelineStep
 from app.services import complaint_intake_service as intake
 from app.services.complaint_list_service import OPEN_AT_LEVEL_ONE
 
-_STATUS_NAMES = {
+STATUS_NAMES = {
     ComplaintStatus.DRAFT: "Draft",
     ComplaintStatus.SUBMITTED: "Submitted",
     ComplaintStatus.INCOMPLETE: "Incomplete",
@@ -55,7 +55,7 @@ def _timeline(db: Session, complaint: Complaint) -> list[TimelineStep]:
         (ComplaintStatus.CLOSED, complaint.closed_at),
         (ComplaintStatus.REJECTED, complaint.rejected_at),
     ]
-    return [TimelineStep(status=_STATUS_NAMES[status], at=at) for status, at in reached if at]
+    return [TimelineStep(status=STATUS_NAMES[status], at=at) for status, at in reached if at]
 
 
 def _name(db: Session, model, row_id: int | None) -> str | None:
@@ -105,7 +105,7 @@ def view(db: Session, complaint_id: int) -> ComplaintView:
     return ComplaintView(
         id=complaint.id,
         reference_number=complaint.reference_number,
-        status=_STATUS_NAMES[complaint.status],
+        status=STATUS_NAMES[complaint.status],
         editable=complaint.status in OPEN_AT_LEVEL_ONE,
         details=[Detail(label=label, value=value) for label, value in rows if value],
         description=entry.description,

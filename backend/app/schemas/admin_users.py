@@ -33,6 +33,10 @@ class UserFields(BaseModel):
     area_id: int | None = Field(default=None, ge=1, le=MAX_ID)  # required for Level 2 officers, ignored for everyone else
 
 
+class NewPassword(BaseModel):
+    password: str = Field(min_length=8, max_length=128)
+
+
 class NewUser(UserFields):
     password: str = Field(min_length=8, max_length=128)
 
@@ -60,6 +64,16 @@ class UserList(BaseModel):
     page: int
     page_size: int
     role_counts: dict[str, int]  # matching the search and status, per role, plus "all"
+
+
+class HistoryEntry(BaseModel):
+    """One change to a staff account, from the audit trail."""
+
+    id: int
+    occurred_at: datetime
+    actor_name: str | None
+    action: str  # create, update, activate, deactivate, unlock, password_reset, password_link_sent, password_set
+    changed: list[str]  # the fields an update changed
 
 
 class AreaCoverage(BaseModel):

@@ -1,3 +1,4 @@
+import type { Tone } from "../dashboard/types";
 import { formatBytes, formatSince } from "./format";
 import { STATE_LABEL, STATE_TONE } from "./status";
 import type { ServiceMetric, SystemHealthData } from "./types";
@@ -24,8 +25,34 @@ export function buildMetrics(data: SystemHealthData): ServiceMetric[] {
   }));
 }
 
-// Services that cannot be checked yet, and what each is waiting for.
-export const PENDING_SERVICES = [
-  { name: "AI service", waitingFor: "Shows answer times once the AI module is connected." },
-  { name: "SMS and email", waitingFor: "Shows sent and failed messages once messaging is connected." },
-];
+/** The AI and messaging tiles: how much each did in the last 24 hours, and whether any of it failed. */
+export function buildUsage({ ai, messaging }: SystemHealthData) {
+  const aiProblems = ai.timeouts + ai.failed;
+  const average = ai.averageMs === null ? "" : ` Average answer ${(ai.averageMs / 1000).toFixed(1)} s.`;
+  return [
+    {
+      name: "AI service",
+      state: usageState(ai.requests, aiProblems),
+      value: ai.requests,
+      unit: ai.requests === 1 ? "request" : "requests",
+      note:
+        ai.requests === 0
+          ? "No requests to the AI model in the last 24 hours."
+          : `${ai.timeouts} timed out, ${ai.failed} failed.${average}`,
+    },
+    {
+      name: "SMS and email",
+      state: usageState(messaging.sent + messaging.failed, messaging.failed),
+      value: messaging.sent,
+      unit: "sent",
+      note:
+        `${messaging.failed} failed in the last 24 hours.` +
+        (messaging.providerConnected ? "" : " No email provider is set, so messages print in the backend terminal."),
+    },
+  ];
+}
+
+function usageState(total: number, problems: number): { label: string; tone: Tone } {
+  if (problems > 0) return { label: "Errors", tone: "warn" };
+  return total === 0 ? { label: "Idle", tone: "info" } : { label: "Working", tone: "ok" };
+}

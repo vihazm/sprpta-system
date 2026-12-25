@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { RecommendationForm } from "@/components/l1/dashboard/RecommendationForm";
+import { RecommendationForm } from "@/components/l1/entry/RecommendationForm";
 import { loadOptions } from "@/components/l1/entry/api";
 import { RecommendationSkeleton } from "@/components/portal/PageSkeletons";
 import { Reveal } from "@/components/portal/Reveal";

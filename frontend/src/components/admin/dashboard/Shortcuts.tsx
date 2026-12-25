@@ -1,6 +1,5 @@
 import type { AdminDashboardData } from "./types";
-import Link from "next/link";
-import { PillButton, PillLink, eyebrow } from "@/components/dashboard/ui";
+import { PillLink, eyebrow } from "@/components/dashboard/ui";
 
 export function Shortcuts({
   timeTargets,
@@ -20,14 +19,12 @@ export function Shortcuts({
         <PillLink href="/admin/master-data/vehicles" className="h-10">
           Add vehicle
         </PillLink>
-        {process.env.NODE_ENV === "development" ? (
-          <Link href="/admin/policies" className="flex h-10 items-center justify-center rounded-full bg-white px-3 text-center text-sm font-bold text-crimson-deep hover:bg-crimson/10">
-            Upload policy
-          </Link>
-        ) : (
-          <PillButton className="h-10">Upload policy</PillButton>
-        )}
-        <PillButton className="h-10">Edit template</PillButton>
+        <PillLink href="/admin/policies" className="h-10">
+          Upload policy
+        </PillLink>
+        <PillLink href="/admin/message-templates" className="h-10">
+          Edit template
+        </PillLink>
       </div>
 
       <div className="flex flex-col gap-[0.6rem] border-t border-crimson/20 pt-4">

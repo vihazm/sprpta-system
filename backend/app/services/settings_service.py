@@ -3,7 +3,7 @@
 The time targets and the rating weights live on the severities, so the rest of the system (the Overdue flag, the
 Level 1 form, the dashboards and statistics) reads a change at once. The other rating constants live in
 system_settings under the keys of the Database Structure Document; a key that was never saved has its proposed
-default below, so nothing has to be seeded. The staff rating itself is not built yet: it will read rating_constants().
+default below, so nothing has to be seeded. The staff rating (rating_service) reads rating_constants().
 Every saved change goes to the audit trail, and a change to the rating raises the formula version.
 """
 

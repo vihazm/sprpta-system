@@ -10,8 +10,9 @@ import { StatBox } from "@/components/dashboard/StatBox";
 import { Card, CardHeading, PillButton, muted } from "@/components/dashboard/ui";
 import { Icon } from "@/components/dashboard/icons";
 import { statusName } from "../complaint-status";
-import { ADMIN_STATISTICS, loadStatistics, type CountRow, type Filters, type Option, type Statistics } from "./api";
-import { download, statisticsCsv } from "./csv";
+import { notify } from "@/lib/notify";
+import { ADMIN_STATISTICS, loadStatistics, loadStatisticsPdf, type CountRow, type Filters, type Option, type Statistics } from "./api";
+import { download, saveFile, statisticsCsv } from "./csv";
 import { PERIODS, periodDates, type Period } from "./period";
 import { TeamTable } from "./TeamTable";
 import { TimeTargets } from "./TimeTargets";
@@ -85,6 +86,7 @@ export function StatisticsView({
   const [stats, setStats] = useState(initial);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [makingPdf, setMakingPdf] = useState(false);
 
   const firstShown = useRef(true); // the page came with the figures for the first filters
   useEffect(() => {
@@ -133,7 +135,17 @@ export function StatisticsView({
       named(options.mediums, filters.mediumId, "All mediums"),
     ];
     const csv = statisticsCsv(stats, described, { status: statusName });
-    download(csv, `sprpta-statistics-${filters.from || "start"}-to-${filters.to || "today"}.csv`);
+    download(csv, `${fileName()}.csv`);
+  }
+
+  const fileName = () => `sprpta-statistics-${filters.from || "start"}-to-${filters.to || "today"}`;
+
+  async function exportPdf() {
+    setMakingPdf(true);
+    const pdf = await loadStatisticsPdf(filters);
+    setMakingPdf(false);
+    if (!pdf) return notify.error("Could not export", "The PDF could not be made. Please try again.");
+    saveFile(pdf, `${fileName()}.pdf`);
   }
 
   const count = (key: string) => stats.byStatus.find((s) => s.key === key)?.count ?? 0;
@@ -150,10 +162,18 @@ export function StatisticsView({
           title="Complaint statistics"
           subtitle="Registered complaints, counted by the database. Personal data is never shown here."
           action={
-            <PillButton primary onClick={exportCsv} disabled={loading}>
-              <Icon name="download" size={14} />
-              Export CSV
-            </PillButton>
+            <div className="flex flex-wrap gap-2">
+              <PillButton primary onClick={exportCsv} disabled={loading}>
+                <Icon name="download" size={14} />
+                Export CSV
+              </PillButton>
+              {endpoint === ADMIN_STATISTICS && (
+                <PillButton primary onClick={() => void exportPdf()} disabled={loading || makingPdf}>
+                  <Icon name="download" size={14} />
+                  {makingPdf ? "Preparing…" : "Export as PDF"}
+                </PillButton>
+              )}
+            </div>
           }
         />
         <div className="flex flex-wrap items-center gap-2">

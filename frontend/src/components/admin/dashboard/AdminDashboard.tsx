@@ -11,17 +11,15 @@ import { SignInRhythm } from "./SignInRhythm";
 import { SignedInNow } from "./SignedInNow";
 import { StaffByRole } from "./StaffByRole";
 import { getLiveData } from "./live-data";
-import { adminDashboardSample } from "./sample-data";
-import { Card, Chip, muted } from "@/components/dashboard/ui";
+import { Card, muted } from "@/components/dashboard/ui";
 
 // The content of the administrator dashboard (UI-AD-01). One column on narrow
 // screens, a 12-column bento grid from 1200px up.
-// Every tile is live except the policy library, which shows sample data until the
-// AI module exists.
+// Every tile is live.
 export async function AdminDashboard() {
-  const live = await getLiveData();
+  const data = await getLiveData();
 
-  if (!live) {
+  if (!data) {
     return (
       <Card>
         <h2 className="text-[1.06rem] font-extrabold">The dashboard could not be loaded</h2>
@@ -30,14 +28,9 @@ export async function AdminDashboard() {
     );
   }
 
-  const data = { ...adminDashboardSample, ...live };
-
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[1.25rem] font-extrabold tracking-[-0.02em]">Today at a glance</h2>
-        <Chip>Policy library: sample data</Chip>
-      </div>
+      <h2 className="text-[1.25rem] font-extrabold tracking-[-0.02em]">Today at a glance</h2>
 
       <div className="grid grid-cols-1 gap-4 min-[1200px]:grid-cols-12">
         <PulseHero
@@ -63,7 +56,7 @@ export async function AdminDashboard() {
         />
         <RecentUsage events={data.recentUsage} className="min-[1200px]:col-span-5" />
 
-        <PolicyLibrary policy={data.policy} className="min-[1200px]:col-span-3" />
+        <PolicyLibrary policy={data.policy} ai={data.ai} className="min-[1200px]:col-span-3" />
         <MessageDelivery messages={data.messages} className="min-[1200px]:col-span-3" />
         <AreaCoverage areas={data.areas} className="min-[1200px]:col-span-3" />
         <MasterDataSummary data={data.masterData} className="min-[1200px]:col-span-3" />

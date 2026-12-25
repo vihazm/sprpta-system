@@ -34,12 +34,6 @@ export type TimeTarget = {
   closeDays: number;
 };
 
-// The one tile still on sample data, until the policy library exists.
-export type SampleDashboardData = Pick<AdminDashboardData, "policy">;
-
-// Everything else comes from the backend.
-export type LiveDashboardData = Omit<AdminDashboardData, keyof SampleDashboardData>;
-
 export type AdminDashboardData = {
   services: Service[];
   apiResponseMs: number[]; // last 24 hours, oldest first
@@ -63,9 +57,8 @@ export type AdminDashboardData = {
     clauses: number;
     draftsWaiting: number;
     failedScans: number;
-    aiRequests: number;
-    aiTimeouts: number;
-  };
+  } | null; // null where the policy tables are not set up
+  ai: { requests: number; timeouts: number }; // last 24 hours
   messages: { sent: number; failed: number; byType: Count[] }; // last 24 hours
   areas: AreaStatus[];
   masterData: {

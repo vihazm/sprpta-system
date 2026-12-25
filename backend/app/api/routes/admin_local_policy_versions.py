@@ -1,7 +1,7 @@
-"""Admin workflow for versioned policy documents in a local database (development only).
+"""Admin workflow for versioned policy documents.
 
-The two tables come from app/scripts/setup_ai1_local.sql, not the migrations, so every request first checks that they
-exist and explains how to set them up if not. Every change is written to the audit trail.
+Migration 0016 creates the tables where pgvector is available, so every request first checks that they exist and
+explains how to set them up if not. Every change is written to the audit trail.
 """
 import json
 import re

@@ -34,8 +34,8 @@ function asForm(r: Rating): Form {
   };
 }
 
-// The staff rating constants (UI-AD-12). The rating itself is not built yet; these values are kept so it can use
-// them, and every saved change raises the formula version, which each rating snapshot will carry.
+// The staff rating constants (UI-AD-12). The staff ratings are worked out with
+// them, and every saved change raises the formula version, which each rating snapshot carries.
 export function RatingCard({ initial }: { initial: Rating }) {
   const [saved, setSaved] = useState(initial);
   const [form, setForm] = useState(() => asForm(initial));
@@ -80,8 +80,8 @@ export function RatingCard({ initial }: { initial: Rating }) {
         action={<Chip>Formula version {saved.formula_version}</Chip>}
       />
       <Note tone="rose">
-        The staff rating is not built yet. These values are kept here and will be used once it is. Saving a change raises
-        the formula version.
+        Level 3 sees staff ratings worked out with these values. Saving a change applies it to the ratings and raises the
+        formula version.
       </Note>
 
       <div className="flex flex-col gap-2">
