@@ -63,6 +63,8 @@ export type SystemHealthData = {
   events: HealthEvent[];
   fileStorage: FileStorage;
   lastBackup: Backup | null; // null until the backup script has run once
+  ai: { requests: number; timeouts: number; failed: number; averageMs: number | null }; // last 24 hours
+  messaging: { sent: number; failed: number; providerConnected: boolean }; // last 24 hours
 };
 
 // What one service tile shows.

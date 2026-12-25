@@ -45,6 +45,15 @@ export async function MasterDataHub() {
           </li>
         ))}
       </ul>
+      <Link href="/admin/master-data/category-targets" className="focus-ring block rounded-[1.75rem]">
+        <Card className="flex-row items-center justify-between gap-3">
+          <div>
+            <h3 className="text-[1.06rem] font-extrabold tracking-[-0.015em]">Categories by target</h3>
+            <p className={muted}>Which issue categories Level 1 may use against a driver, conductor, owner or service</p>
+          </div>
+          <Icon name="next" />
+        </Card>
+      </Link>
     </div>
   );
 }

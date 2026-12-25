@@ -140,9 +140,11 @@ def test_ids_are_always_generated_identities(db):
         assert id_column["identity"]["always"] is True, table
 
 
-def test_the_ai_tables_are_not_built_yet(db):
+def test_the_ai_tables_are_those_of_the_prototype(db):
+    """Migration 0016 creates the working AI tables, not the three policy tables the database document first planned."""
     names = set(inspect(db.get_bind()).get_table_names())
-    for table in ("policy_documents", "policy_versions", "policy_clauses", "ai_suggestions", "ai_suggestion_clauses"):
+    assert {"rag_local_versions", "rag_local_clauses", "ai_suggestions", "ai_suggestion_clauses"} <= names
+    for table in ("policy_documents", "policy_versions", "policy_clauses"):
         assert table not in names
 
 

@@ -46,6 +46,41 @@ def hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+# ---------------------------------------------------------------- set-password links
+
+
+_LINK_AUDIENCE = "sprpta-set-password"  # not the audience of an access token, so neither passes as the other
+
+
+def _fingerprint(password_hash: str) -> str:
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
+
+
+def create_password_link_token(user_id: int, password_hash: str) -> str:
+    """Signed, expiring, and tied to the current password, so it stops working once a password is set."""
+    payload = {
+        "sub": str(user_id),
+        "pw": _fingerprint(password_hash),
+        "iss": settings.jwt_issuer,
+        "aud": _LINK_AUDIENCE,
+        "exp": datetime.now(UTC) + timedelta(hours=settings.password_link_hours),
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def read_password_link_token(token: str) -> tuple[int, str]:
+    """(user id, password fingerprint). Raises jwt.InvalidTokenError for a wrong or expired link."""
+    payload = jwt.decode(
+        token, settings.jwt_secret, algorithms=[settings.jwt_algorithm], issuer=settings.jwt_issuer,
+        audience=_LINK_AUDIENCE, options={"require": ["exp", "sub", "pw"]},
+    )
+    return int(payload["sub"]), str(payload["pw"])
+
+
+def matches_password(fingerprint: str, password_hash: str) -> bool:
+    return secrets.compare_digest(fingerprint, _fingerprint(password_hash))
+
+
 # ---------------------------------------------------------------- access tokens
 
 

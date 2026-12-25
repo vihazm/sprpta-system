@@ -45,7 +45,11 @@ export function statisticsCsv(stats: Statistics, filters: string[], labels: { st
 
 /** Hands the text to the browser as a file to save. The byte order mark lets Excel read Sinhala and Tamil names. */
 export function download(text: string, fileName: string) {
-  const url = URL.createObjectURL(new Blob(["﻿", text], { type: "text/csv;charset=utf-8" }));
+  saveFile(new Blob(["\uFEFF", text], { type: "text/csv;charset=utf-8" }), fileName);
+}
+
+export function saveFile(content: Blob, fileName: string) {
+  const url = URL.createObjectURL(content);
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;

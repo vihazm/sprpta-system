@@ -8,7 +8,17 @@ from sqlalchemy.orm import Session
 from app.api.deps import error, get_current_principal, require_roles
 from app.core.roles import UserRole
 from app.db.session import get_db
-from app.schemas.admin_users import MAX_ID, NewUser, NoNul, UserChanges, UserList, UserOut, UsersSummary
+from app.schemas.admin_users import (
+    MAX_ID,
+    HistoryEntry,
+    NewPassword,
+    NewUser,
+    NoNul,
+    UserChanges,
+    UserList,
+    UserOut,
+    UsersSummary,
+)
 from app.services import admin_users_service as users
 from app.services.admin_users_service import UserError
 from app.services.auth_service import Principal
@@ -47,7 +57,7 @@ def create_user(
     body: NewUser, admin: Principal = Depends(get_current_principal), db: Session = Depends(get_db)
 ) -> UserOut:
     try:
-        return users.create_user(db, admin.id, body)
+        return users.create_user(db, admin, body)
     except UserError as exc:
         raise _fail(exc) from None
 
@@ -60,14 +70,48 @@ def update_user(
     db: Session = Depends(get_db),
 ) -> UserOut:
     try:
-        return users.update_user(db, admin.id, user_id, body)
+        return users.update_user(db, admin, user_id, body)
     except UserError as exc:
         raise _fail(exc) from None
 
 
 @router.post("/{user_id}/unlock", response_model=UserOut)
-def unlock_user(user_id: UserId,db: Session = Depends(get_db)) -> UserOut:
+def unlock_user(
+    user_id: UserId, admin: Principal = Depends(get_current_principal), db: Session = Depends(get_db)
+) -> UserOut:
     try:
-        return users.unlock_user(db, user_id)
+        return users.unlock_user(db, admin, user_id)
+    except UserError as exc:
+        raise _fail(exc) from None
+
+
+@router.post("/{user_id}/password", response_model=UserOut)
+def reset_password(
+    user_id: UserId,
+    body: NewPassword,
+    admin: Principal = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    try:
+        return users.reset_password(db, admin, user_id, body.password)
+    except UserError as exc:
+        raise _fail(exc) from None
+
+
+@router.post("/{user_id}/password-link", status_code=204)
+def send_password_link(
+    user_id: UserId, admin: Principal = Depends(get_current_principal), db: Session = Depends(get_db)
+) -> None:
+    try:
+        users.send_password_link(db, admin, user_id)
+    except UserError as exc:
+        raise _fail(exc) from None
+
+
+@router.get("/{user_id}/history", response_model=list[HistoryEntry])
+def history(user_id: UserId, response: Response, db: Session = Depends(get_db)) -> list[HistoryEntry]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return users.history(db, user_id)
     except UserError as exc:
         raise _fail(exc) from None

@@ -13,9 +13,10 @@ from app.api.deps import (
     get_current_principal,
 )
 from app.core.config import settings
+from app.core.rate_limit import login_failures
 from app.core.security import decode_access_token, hash_token
 from app.db.session import get_db
-from app.services import auth_service
+from app.services import auth_service, password_link_service
 from app.models import Area
 from app.services.auth_service import AuthFailure, IssuedTokens, Principal
 
@@ -107,6 +108,25 @@ def login(
         raise _fail(exc) from None
     _set_cookies(response, issued)
     return _session_out(issued.principal, db)
+
+
+class SetPasswordRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=1000)
+    password: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/set-password", status_code=204)
+def set_password(body: SetPasswordRequest, request: Request, db: Session = Depends(get_db)) -> None:
+    """Choose a password with the link an administrator emailed."""
+    ip = client_ip(request) or "unknown"
+    wait = login_failures.retry_after(ip)
+    if wait:
+        raise error(429, "too_many_attempts", "Too many failed attempts. Please wait and try again.")
+    try:
+        password_link_service.set_password(db, body.token, body.password)
+    except password_link_service.LinkInvalid:
+        login_failures.record_failure(ip)
+        raise error(400, "invalid_link", "This link has expired or was already used. Ask for a new one.") from None
 
 
 @router.post("/refresh", response_model=SessionOut)

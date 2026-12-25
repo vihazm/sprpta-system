@@ -172,6 +172,16 @@ def send_code(
     return error
 
 
+def send_password_link(recipient: str, link: str, hours: int) -> str | None:
+    """Email a staff member their set-password link. It is not logged in outbound_messages (that log is for
+    complainants) and the link is never stored. Returns None when sent, or why it was not."""
+    text = (
+        "Use this link to choose the password for your SPRPTA staff account:\n\n"
+        f"{link}\n\nIt works once, for {hours} hours. If you did not expect it, tell the System Administrator."
+    )
+    return _deliver(MessageChannel.EMAIL, recipient, "Set your SPRPTA password", text, "Set password link")
+
+
 def send_case_message(db: Session, complaint: Complaint, message_type: MessageType, **values: str) -> None:
     """Send MSG-1, MSG-2 or MSG-3 for a case, once, and commit the log row.
 

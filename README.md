@@ -80,11 +80,11 @@ createdb sprpta_db
 pg_restore --no-owner -d sprpta_db backups/sprpta-20261122-020000.dump
 ```
 
-## Local policy documents (development prototype)
+## Local policy documents
 
 The Admin **Policy documents** page uploads a policy PDF, lets you correct its clauses, indexes them with a local AI
-model and searches them for a complaint. It runs only while `APP_ENV=development`; production never shows it. Until the
-three steps below are done on a computer, the page says what is missing instead of working.
+model and searches them for a complaint. Until the three steps below are done on a computer, the page says what is
+missing instead of working. (The AI suggestions for officers still run only while `APP_ENV=development`.)
 
 1. **pgvector** (vector search inside PostgreSQL). On Windows there is no installer; build it with the Visual Studio C++
    build tools from an *x64 Native Tools Command Prompt* opened as administrator:
@@ -107,8 +107,8 @@ three steps below are done on a computer, the page says what is missing instead 
    ```
 
    Ollama must be running whenever the page indexes or searches; otherwise it says the AI service is unavailable.
-3. **The policy tables.** They are not part of the migrations. Apply the script once to your database
-   (with `psql`, or any SQL tool):
+3. **The policy tables.** `alembic upgrade head` creates them once pgvector is installed. If you installed pgvector
+   after upgrading, apply the script once to your database (with `psql`, or any SQL tool):
 
    ```
    psql -v ON_ERROR_STOP=1 -d sprpta_db -f backend/app/scripts/setup_ai1_local.sql

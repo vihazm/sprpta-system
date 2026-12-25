@@ -107,6 +107,25 @@ export async function updateUser(id: number, form: UserForm) {
   return mapData(result, toUser);
 }
 
+export function resetPassword(id: number, password: string) {
+  return api<ApiUser>(`${BASE}/${id}/password`, { method: "POST", body: { password } });
+}
+
+export function sendPasswordLink(id: number) {
+  return api<null>(`${BASE}/${id}/password-link`, { method: "POST" });
+}
+
+export type HistoryEntry = { id: number; occurredAt: string; actor: string | null; action: string; changed: string[] };
+
+export async function loadHistory(id: number) {
+  const result = await api<
+    { id: number; occurred_at: string; actor_name: string | null; action: string; changed: string[] }[]
+  >(`${BASE}/${id}/history`);
+  return mapData(result, (rows): HistoryEntry[] =>
+    rows.map((r) => ({ id: r.id, occurredAt: r.occurred_at, actor: r.actor_name, action: r.action, changed: r.changed })),
+  );
+}
+
 export async function unlockUser(id: number) {
   const result = await api<ApiUser>(`${BASE}/${id}/unlock`, { method: "POST" });
   return mapData(result, toUser);

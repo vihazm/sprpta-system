@@ -122,20 +122,16 @@ function fail(title: string, result: { message: string; status?: number }) {
 }
 
 // Entering a complaint that arrived by any medium (UC-L1-01 to UC-L1-10), all in one place. Used by the
-// dashboard's Quick entry card and by the full New complaint page. Pass an id to continue a saved one, and/or
+// New complaint page. Pass an id to continue a saved one, and/or
 // a daily record (chosen in the Bus & Permit Lookup) to take the bus, permit, route, owner and incident date from it.
 export function ComplaintForm({
   complaintId,
   tripId,
-  layout = "page",
-  onChanged,
   initialOptions,
 }: {
   complaintId?: number;
   tripId?: number;
   initialOptions?: FormOptions; // the lists the form offers, read with the page; not used when continuing a saved case
-  layout?: "page" | "quick"; // quick keeps the dashboard card's four numbered sections
-  onChanged?: () => void; // called after something was saved or sent, so the page can refresh its numbers
 }) {
   // A new complaint starts with the lists the page already loaded. One that continues a saved case or a daily record
   // waits for those too, so the form never shows empty before it is filled in.
@@ -346,7 +342,6 @@ export function ComplaintForm({
     } finally {
       acting.current = false;
       setBusy(false);
-      onChanged?.();
     }
   }
 
@@ -637,15 +632,10 @@ export function ComplaintForm({
         ? "Portal submission, not checked yet"
         : "Draft saved";
 
-  const quick = layout === "quick";
-  const titles = quick
-    ? { bus: "2 · Which transport and who", complainant: "1 · Who sent it and how", complaint: "3 · Complaint information", review: "4 · Review and actions" }
-    : { bus: "A · Bus and incident details", complainant: "B · Complainant", complaint: "C · Complaint", review: "E · Review and actions" };
-
   // ------------------------------------------------ the bus (and the verified daily record)
   const busSection = (
     <>
-      <Step>{titles.bus}</Step>
+      <Step>A · Bus and incident details</Step>
       {lookupOpen && (
         <div className="flex flex-col gap-3 rounded-[1.25rem] border-[1.5px] border-crimson/25 p-4">
           <div className="flex items-center justify-between gap-3">
@@ -814,7 +804,7 @@ export function ComplaintForm({
   // A portal complaint's sender is the account that sent it, so the name, contact and medium are shown, not edited.
   const complainantSection = portal ? (
     <>
-      <Step>{titles.complainant}</Step>
+      <Step>B · Complainant</Step>
       <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-[1.1rem] bg-[#faf6f7] px-4 py-3 text-[0.81rem]">
         <span>
           Complainant <b>{values.name || "–"}</b>
@@ -833,7 +823,7 @@ export function ComplaintForm({
     </>
   ) : (
     <>
-      <Step>{titles.complainant}</Step>
+      <Step>B · Complainant</Step>
       <div className="grid gap-3.5 sm:grid-cols-3">
         <div className="flex flex-col gap-2">
           <Field label="Complainant name *" htmlFor="c-name">
@@ -910,7 +900,7 @@ export function ComplaintForm({
   // ------------------------------------------------ the complaint
   const complaintSection = (
     <>
-      <Step>{titles.complaint}</Step>
+      <Step>C · Complaint</Step>
       <ComplaintTargetPicker
         targets={options.targets}
         values={values}
@@ -1001,7 +991,7 @@ export function ComplaintForm({
   // ------------------------------------------------ evidence
   const evidenceSection = (
     <>
-      {!quick && <Step>D · Evidence</Step>}
+      <Step>D · Evidence</Step>
       <div className="flex flex-col gap-2.5">
         <input
           ref={filePicker}
@@ -1047,7 +1037,7 @@ export function ComplaintForm({
   // ------------------------------------------------ duplicates, review and actions
   const reviewSection = (
     <>
-      <Step>{titles.review}</Step>
+      <Step>E · Review and actions</Step>
       <DuplicatePanel candidates={candidates} onChoose={chooseDuplicate} />
 
       <p className={muted}>
@@ -1101,23 +1091,11 @@ export function ComplaintForm({
         incomplete complaint can be saved without them.
       </p>
       {!portal && <ComplaintReader values={values} onFill={fillFromReading} />}
-      {quick ? (
-        <>
-          {complainantSection}
-          {busSection}
-          {complaintSection}
-          {evidenceSection}
-          {reviewSection}
-        </>
-      ) : (
-        <>
-          {busSection}
-          {complainantSection}
-          {complaintSection}
-          {evidenceSection}
-          {reviewSection}
-        </>
-      )}
+      {busSection}
+      {complainantSection}
+      {complaintSection}
+      {evidenceSection}
+      {reviewSection}
     </div>
   );
 }
