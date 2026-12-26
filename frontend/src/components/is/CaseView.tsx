@@ -2,11 +2,13 @@ import { Icon } from "@/components/dashboard/icons";
 import { Card, Chip, eyebrow, muted } from "@/components/dashboard/ui";
 import { formatSize, isImage } from "@/components/cp/files";
 import { AddProof } from "./AddProof";
+import { Deadline } from "./Deadline";
+import { DownloadDocument } from "./DownloadDocument";
 import { proofUrl } from "./api";
 import { formatDay } from "./query";
 import type { IsCase } from "./types";
 
-const TONE = { awaiting_implementation: "warn", done_awaiting_approval: "ok", closed: "info" } as const;
+export const TONE = { awaiting_implementation: "warn", done_awaiting_approval: "ok", closed: "info" } as const;
 
 /** The three stops of a case after the officer has decided: decided, carried out on the ground, approved. */
 function Steps({ c }: { c: IsCase }) {
@@ -21,7 +23,7 @@ function Steps({ c }: { c: IsCase }) {
     },
     {
       label: "Approved by the officer",
-      note: approved ? "The case is closed." : "Then the case is closed.",
+      note: approved ? `The case is closed${c.done?.approvedOn ? ` · ${formatDay(c.done.approvedOn)}` : ""}.` : "Then the case is closed.",
       state: approved ? "done" : carried ? "now" : "later",
     },
   ] as const;
@@ -80,10 +82,13 @@ export function CaseView({ c, onCopy, onChange }: { c: IsCase; onCopy: () => voi
           </Chip>
         </div>
 
+        {c.closeBy && <Deadline closeBy={c.closeBy} />}
+
         <div className="rounded-[1.25rem] bg-[#fbeff2] px-[1.15rem] py-[1.05rem]">
-          <p className="m-0 text-[0.69rem] font-bold uppercase tracking-[0.09em] text-[#7e0c23]">Action to carry out</p>
+          <p className="m-0 text-[0.69rem] font-bold uppercase tracking-[0.09em] text-[#7e0c23]">{c.done ? "Action carried out" : "Action to carry out"}</p>
           <p className="m-0 mt-1.5 font-display text-[1.4rem] leading-[1.2]">{c.action}</p>
           <p className="m-0 mt-1.5 whitespace-pre-line text-[0.9rem] leading-[1.5] text-slate-ink">{c.instruction}</p>
+          {c.hasDocument && <DownloadDocument c={c} />}
         </div>
 
         <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-3.5">

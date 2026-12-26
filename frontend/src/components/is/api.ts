@@ -1,5 +1,6 @@
+import { renewSession, send } from "#transport";
 import { api, type ApiResult } from "@/lib/api-client";
-import type { IsCase, ProofFile } from "./types";
+import type { HandledCase, HandledCounts, HandledPage, HandledQuery, IsCase, ProofFile } from "./types";
 
 // The calls behind the ground staff portal. The API speaks snake_case and the components camelCase, so the
 // conversion happens here and nowhere else.
@@ -19,8 +20,10 @@ type ApiCase = {
   vehicle: string | null;
   route_stand: string | null;
   area: string | null;
+  close_by: { at: string; days_left: number; overdue: boolean; due_soon: boolean } | null;
+  has_document: boolean;
   can_mark_done: boolean;
-  done: { done_by: string; carried_out_on: string; note: string; proof: ApiProof[]; approved: boolean } | null;
+  done: { done_by: string; carried_out_on: string; note: string; proof: ApiProof[]; approved: boolean; approved_on: string | null } | null;
   can_add_proof: boolean;
 };
 
@@ -39,6 +42,13 @@ function toCase(c: ApiCase): IsCase {
     vehicle: c.vehicle,
     routeStand: c.route_stand,
     area: c.area,
+    closeBy: c.close_by && {
+      at: c.close_by.at,
+      daysLeft: c.close_by.days_left,
+      overdue: c.close_by.overdue,
+      dueSoon: c.close_by.due_soon,
+    },
+    hasDocument: c.has_document,
     canMarkDone: c.can_mark_done,
     done: c.done && {
       doneBy: c.done.done_by,
@@ -46,6 +56,7 @@ function toCase(c: ApiCase): IsCase {
       note: c.done.note,
       proof: c.done.proof.map(toProof),
       approved: c.done.approved,
+      approvedOn: c.done.approved_on,
     },
     canAddProof: c.can_add_proof,
   };
@@ -75,6 +86,79 @@ export async function uploadProof(id: number, file: File): Promise<ApiResult<Pro
 export async function loadCase(id: number): Promise<ApiResult<IsCase>> {
   return mapData(await api<ApiCase>(`${CASES}/${id}`), toCase);
 }
+
+type ApiCounts = { all: number; waiting: number; closed: number; no_proof: number };
+type ApiHandled = {
+  items: {
+    id: number;
+    reference_number: string;
+    subject: string | null;
+    status: HandledCase["status"];
+    status_label: string;
+    action: string;
+    vehicle: string | null;
+    area: string | null;
+    carried_out_on: string;
+    approved_on: string | null;
+    proof_files: number;
+  }[];
+  total: number;
+  page: number;
+  page_size: number;
+  counts: ApiCounts;
+  overall: ApiCounts;
+  this_month: number;
+  months: HandledPage["months"];
+};
+
+const toCounts = (c: ApiCounts): HandledCounts => ({ all: c.all, waiting: c.waiting, closed: c.closed, noProof: c.no_proof });
+
+/** The cases the signed-in staff member marked done. */
+export async function listHandled(query: HandledQuery): Promise<ApiResult<HandledPage>> {
+  const params = new URLSearchParams({ period: query.period, sort: query.sort, page: String(query.page) });
+  if (query.show) params.set("show", query.show);
+  if (query.action) params.set("action", query.action);
+  if (query.search) params.set("search", query.search);
+  return mapData(await api<ApiHandled>(`${CASES}/handled?${params}`), (p) => ({
+    items: p.items.map((c) => ({
+      id: c.id,
+      reference: c.reference_number,
+      subject: c.subject,
+      status: c.status,
+      statusLabel: c.status_label,
+      action: c.action,
+      vehicle: c.vehicle,
+      area: c.area,
+      carriedOutOn: c.carried_out_on,
+      approvedOn: c.approved_on,
+      proofFiles: c.proof_files,
+    })),
+    total: p.total,
+    page: p.page,
+    pageSize: p.page_size,
+    counts: toCounts(p.counts),
+    overall: toCounts(p.overall),
+    thisMonth: p.this_month,
+    months: p.months,
+  }));
+}
+
+/** A PDF from the server, or null when it could not be read. */
+async function loadPdf(path: string): Promise<Blob | null> {
+  try {
+    let res = await send(path, "GET");
+    if (res.status === 401 && (await renewSession())) res = await send(path, "GET");
+    return res.ok ? await res.blob() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The PDF Level 2 or 3 made for this case. */
+export const loadSolutionDocument = (id: number) => loadPdf(`${CASES}/${id}/solution-document`);
+
+/** One month of the signed-in person's work, for example "2026-12". */
+export const loadWorkSummary = (month: string) => loadPdf(`${CASES}/handled/summary?month=${month}`);
 
 /** Where the browser opens a proof file. */
 export const proofUrl = (caseId: number, fileId: number) => `${CASES}/${caseId}/proof/${fileId}`;

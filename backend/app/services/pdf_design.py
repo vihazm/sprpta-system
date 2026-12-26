@@ -90,6 +90,25 @@ def fact_grid(pdf: FPDF, facts: list[tuple[str, str]]) -> None:
             pdf.ln(6.5)
 
 
+def figure_tiles(pdf: FPDF, tiles: list[tuple[str, str]], alert: str = "") -> None:
+    """A row of key figures, each on its own tinted tile. The one named by `alert` is printed in crimson."""
+    gap = 3
+    width = (pdf.epw - gap * (len(tiles) - 1)) / len(tiles)
+    pdf.ln(5)
+    top = pdf.get_y()
+    for index, (label, value) in enumerate(tiles):
+        x = pdf.l_margin + index * (width + gap)
+        pdf.set_fill_color(*TINT)
+        pdf.rect(x, top, width, 21, style="F", round_corners=True, corner_radius=2.5)
+        pdf.set_xy(x, top + 2.5)
+        style(pdf, 17, CRIMSON if label == alert else INK, bold=True)
+        pdf.cell(width, 10, value, align="C")
+        pdf.set_xy(x, top + 13)
+        style(pdf, 8, MUTED)
+        pdf.cell(width, 5, label, align="C")
+    pdf.set_xy(pdf.l_margin, top + 24)
+
+
 def heading(pdf: FPDF, text: str, note: str = "", *, keep: float = 2 * ROW_HEIGHT) -> None:
     """A section title, on a new page unless it and `keep` millimetres of what follows fit on this one."""
     needed = 7 + (13 if note else 8) + keep
