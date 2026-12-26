@@ -9,7 +9,7 @@ from fpdf import FPDF
 from app.core.enums import ComplaintStatus
 from app.schemas.statistics import CountRow, Stage, StatisticsFilters, StatisticsOut
 from app.services.complaint_view_service import STATUS_NAMES
-from app.services.pdf_design import CRIMSON, INK, MUTED, ROW_HEIGHT, TINT, Document, fact_grid, heading, style, table, title
+from app.services.pdf_design import CRIMSON, MUTED, ROW_HEIGHT, Document, fact_grid, figure_tiles, heading, style, table, title
 
 BAR_TRACK = (236, 228, 231)
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -65,21 +65,9 @@ def _summary(pdf: FPDF, stats: StatisticsOut) -> None:
         ("Rejected", rejected),
         ("Overdue now", stats.overdue.total),
     ]
-    gap = 3
-    width = (pdf.epw - gap * (len(tiles) - 1)) / len(tiles)
-    pdf.ln(5)
-    top = pdf.get_y()
-    for index, (label, value) in enumerate(tiles):
-        x = pdf.l_margin + index * (width + gap)
-        pdf.set_fill_color(*TINT)
-        pdf.rect(x, top, width, 21, style="F", round_corners=True, corner_radius=2.5)
-        pdf.set_xy(x, top + 2.5)
-        style(pdf, 17, CRIMSON if label == "Overdue now" and value else INK, bold=True)
-        pdf.cell(width, 10, f"{value:,}", align="C")
-        pdf.set_xy(x, top + 13)
-        style(pdf, 8, MUTED)
-        pdf.cell(width, 5, label, align="C")
-    pdf.set_xy(pdf.l_margin, top + 24)
+    figure_tiles(
+        pdf, [(label, f"{value:,}") for label, value in tiles], alert="Overdue now" if stats.overdue.total else ""
+    )
     overdue = stats.overdue
     style(pdf, 9, CRIMSON if overdue.total else MUTED)
     note = (
