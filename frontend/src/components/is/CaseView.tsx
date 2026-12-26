@@ -2,6 +2,7 @@ import { Icon } from "@/components/dashboard/icons";
 import { Card, Chip, eyebrow, muted } from "@/components/dashboard/ui";
 import { formatSize, isImage } from "@/components/cp/files";
 import { AddProof } from "./AddProof";
+import { DownloadDocument } from "./DownloadDocument";
 import { proofUrl } from "./api";
 import { formatDay } from "./query";
 import type { IsCase } from "./types";
@@ -84,6 +85,7 @@ export function CaseView({ c, onCopy, onChange }: { c: IsCase; onCopy: () => voi
           <p className="m-0 text-[0.69rem] font-bold uppercase tracking-[0.09em] text-[#7e0c23]">{c.done ? "Action carried out" : "Action to carry out"}</p>
           <p className="m-0 mt-1.5 font-display text-[1.4rem] leading-[1.2]">{c.action}</p>
           <p className="m-0 mt-1.5 whitespace-pre-line text-[0.9rem] leading-[1.5] text-slate-ink">{c.instruction}</p>
+          {c.hasDocument && <DownloadDocument c={c} />}
         </div>
 
         <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-3.5">

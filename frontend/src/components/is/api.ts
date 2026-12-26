@@ -1,3 +1,4 @@
+import { renewSession, send } from "#transport";
 import { api, type ApiResult } from "@/lib/api-client";
 import type { HandledCase, HandledCounts, HandledPage, HandledQuery, IsCase, ProofFile } from "./types";
 
@@ -19,6 +20,7 @@ type ApiCase = {
   vehicle: string | null;
   route_stand: string | null;
   area: string | null;
+  has_document: boolean;
   can_mark_done: boolean;
   done: { done_by: string; carried_out_on: string; note: string; proof: ApiProof[]; approved: boolean; approved_on: string | null } | null;
   can_add_proof: boolean;
@@ -39,6 +41,7 @@ function toCase(c: ApiCase): IsCase {
     vehicle: c.vehicle,
     routeStand: c.route_stand,
     area: c.area,
+    hasDocument: c.has_document,
     canMarkDone: c.can_mark_done,
     done: c.done && {
       doneBy: c.done.done_by,
@@ -130,6 +133,20 @@ export async function listHandled(query: HandledQuery): Promise<ApiResult<Handle
     thisMonth: p.this_month,
   }));
 }
+
+/** A PDF from the server, or null when it could not be read. */
+async function loadPdf(path: string): Promise<Blob | null> {
+  try {
+    let res = await send(path, "GET");
+    if (res.status === 401 && (await renewSession())) res = await send(path, "GET");
+    return res.ok ? await res.blob() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The PDF Level 2 or 3 made for this case. */
+export const loadSolutionDocument = (id: number) => loadPdf(`${CASES}/${id}/solution-document`);
 
 /** Where the browser opens a proof file. */
 export const proofUrl = (caseId: number, fileId: number) => `${CASES}/${caseId}/proof/${fileId}`;

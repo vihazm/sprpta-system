@@ -43,6 +43,7 @@ class IsCase(BaseModel):
     vehicle: str | None
     route_stand: str | None
     area: str | None
+    has_document: bool  # the solution document can be downloaded
     can_mark_done: bool  # only while the case is waiting for implementation
     done: DoneRecord | None
     can_add_proof: bool  # the person who marked it done may add photos until the officer approves

@@ -74,6 +74,22 @@ def one_case(case_id: CaseId, staff: Staff, db: Session = Depends(get_db)) -> Is
         raise _fail(exc) from None
 
 
+@router.get("/{case_id}/solution-document")
+def solution_document(case_id: CaseId, staff: Staff, db: Session = Depends(get_db)) -> FileResponse:
+    try:
+        path, name = service.solution_document(db, staff, case_id)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+    if not path.is_file():
+        raise error(404, "file_missing", "The file could not be found on the server.")
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        filename=name,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @router.post("/{case_id}/done", response_model=IsCase)
 def mark_done(case_id: CaseId, body: MarkDoneBody, staff: Staff, db: Session = Depends(get_db)) -> IsCase:
     try:

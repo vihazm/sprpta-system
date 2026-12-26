@@ -4,7 +4,8 @@ They look a case up by its ID (the one on the solution document), see what was d
 carried out they mark it done with a note. The case then waits for approval: the area officer's, or the Chairman's if it was escalated.
 
 Only cases that have a solution document can be found: the staff never see a case still being decided. They get no
-personal data of the complainant, and the only files they can open are the proof they added themselves.
+personal data of the complainant, and the only files they can open are the solution document, which is written for
+them, and the proof they added themselves.
 """
 
 import re
@@ -102,6 +103,15 @@ def _own(db: Session, staff: Principal, complaint_id: int, *, lock: bool = False
     return c
 
 
+def _stored(relative: str) -> Path:
+    """Where a stored file is, never outside the file storage."""
+    root = attachments.storage_root().resolve()
+    path = (root / relative).resolve()
+    if root not in path.parents:
+        raise ComplaintError(404, "not_found", "That file does not exist.")
+    return path
+
+
 # ---------------------------------------------------------------- showing it
 
 
@@ -141,6 +151,7 @@ def _out(db: Session, c: Complaint, staff: Principal) -> IsCase:
         vehicle=vehicle.vehicle_number if vehicle else c.vehicle_number_entered,
         route_stand=_name(db, RouteStand, c.route_stand_id),
         area=_name(db, Area, c.area_id),
+        has_document=document is not None,
         can_mark_done=c.status == ComplaintStatus.AWAITING_IMPLEMENTATION,
         done=DoneRecord(
             done_by=db.scalar(select(User.full_name).where(User.id == record.done_by_user_id)) or "",
@@ -174,6 +185,25 @@ def search(db: Session, staff: Principal, text: str) -> IsCase:
 
 def get(db: Session, staff: Principal, complaint_id: int) -> IsCase:
     return _out(db, _own(db, staff, complaint_id), staff)
+
+
+# ---------------------------------------------------------------- the solution document
+
+
+def solution_document(db: Session, staff: Principal, complaint_id: int) -> tuple[Path, str]:
+    """The PDF Level 2 or 3 made for this case. Who opened it is kept in the audit trail, as it is for the officers."""
+    c = _own(db, staff, complaint_id)
+    document = db.scalar(select(SolutionDocument).where(SolutionDocument.complaint_id == c.id))
+    if document is None:
+        raise ComplaintError(404, "not_found", "This case has no solution document yet.")
+    path = _stored(document.pdf_path)
+    if path.is_file():
+        audit_service.record(
+            db, staff, action="solution_document.view", entity_type="solution_documents", entity_id=document.id,
+            complaint_id=c.id,
+        )
+        db.commit()
+    return path, f"Solution document {c.reference_number}.pdf"
 
 
 # ---------------------------------------------------------------- marking it done
@@ -258,8 +288,4 @@ def open_proof(db: Session, staff: Principal, complaint_id: int, attachment_id: 
     )
     if a is None:  # the complainant's own files are never shown here
         raise ComplaintError(404, "not_found", "That file does not exist.")
-    root = attachments.storage_root().resolve()
-    path = (root / a.storage_path).resolve()
-    if root not in path.parents:
-        raise ComplaintError(404, "not_found", "That file does not exist.")
-    return path, a.file_name, a.mime_type
+    return _stored(a.storage_path), a.file_name, a.mime_type

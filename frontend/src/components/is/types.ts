@@ -14,6 +14,7 @@ export type IsCase = {
   vehicle: string | null;
   routeStand: string | null;
   area: string | null;
+  hasDocument: boolean;
   canMarkDone: boolean;
   done: {
     doneBy: string;
