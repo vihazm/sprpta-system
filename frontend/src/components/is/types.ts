@@ -56,6 +56,7 @@ export type HandledPage = {
   counts: HandledCounts; // within the search, action and period chosen
   overall: HandledCounts; // everything this person handled
   thisMonth: number;
+  months: { month: string; cases: number }[]; // "2026-12", the latest first
 };
 
 export type HandledQuery = {

@@ -108,6 +108,7 @@ type ApiHandled = {
   counts: ApiCounts;
   overall: ApiCounts;
   this_month: number;
+  months: HandledPage["months"];
 };
 
 const toCounts = (c: ApiCounts): HandledCounts => ({ all: c.all, waiting: c.waiting, closed: c.closed, noProof: c.no_proof });
@@ -138,6 +139,7 @@ export async function listHandled(query: HandledQuery): Promise<ApiResult<Handle
     counts: toCounts(p.counts),
     overall: toCounts(p.overall),
     thisMonth: p.this_month,
+    months: p.months,
   }));
 }
 
@@ -154,6 +156,9 @@ async function loadPdf(path: string): Promise<Blob | null> {
 
 /** The PDF Level 2 or 3 made for this case. */
 export const loadSolutionDocument = (id: number) => loadPdf(`${CASES}/${id}/solution-document`);
+
+/** One month of the signed-in person's work, for example "2026-12". */
+export const loadWorkSummary = (month: string) => loadPdf(`${CASES}/handled/summary?month=${month}`);
 
 /** Where the browser opens a proof file. */
 export const proofUrl = (caseId: number, fileId: number) => `${CASES}/${caseId}/proof/${fileId}`;

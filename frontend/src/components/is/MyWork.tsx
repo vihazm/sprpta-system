@@ -14,6 +14,7 @@ import { copyReference } from "./copy";
 import { ACTIONS, FIRST_VIEW, PERIODS, SHOW, SORTS, byMonth } from "./handled";
 import { formatDay } from "./query";
 import type { HandledCase, HandledPage, HandledQuery, IsCase } from "./types";
+import { WorkSummary } from "./WorkSummary";
 
 /**
  * My Work: the cases a ground staff member has marked done. Find, sort and filter it, see where each case is, and
@@ -137,6 +138,8 @@ export function MyWork({
               </div>
             )}
           </Card>
+
+          <WorkSummary months={data.months} className={reading ? "max-[1199px]:hidden" : ""} />
 
           <div className="flex items-start gap-5 max-[1199px]:flex-col">
             <Card className={`w-full min-[1200px]:flex-[1_1_0] ${reading ? "max-[1199px]:hidden" : ""}`}>
