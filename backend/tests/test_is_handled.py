@@ -2,10 +2,13 @@
 
 from datetime import datetime, timedelta
 
+import pymupdf
 from sqlalchemy import select
 
 from app.core.timezone import LOCAL
-from app.models import ImplementationRecord
+from app.models import AuditLog, ImplementationRecord
+from app.schemas.is_cases import WorkRow
+from app.services import work_summary_pdf
 from tests.test_is_cases import IS, L2, PNG, sign_in_as, staff, to_implementation, uploads  # noqa: F401  (fixtures)
 from tests.test_l2_cases import area  # noqa: F401  (fixture)
 
@@ -134,3 +137,65 @@ def test_only_ground_staff_may_open_it_and_bad_choices_are_refused(client, db, s
     assert handled(client)["items"] == []
     for bad in ({"sort": "secret"}, {"show": "all_staff"}, {"period": "ever"}, {"action": "x"}, {"page": 0}):
         assert client.get(URL, params=bad).status_code == 422
+
+
+# ---------------------------------------------------------------- the monthly work summary
+
+
+def summary(client, month):
+    return client.get(f"{URL}/summary", params={"month": month})
+
+
+def pdf_text(response):
+    assert response.status_code == 200 and response.headers["content-type"] == "application/pdf", response.text
+    with pymupdf.open(stream=response.content) as pdf:
+        return " ".join(" ".join(page.get_text() for page in pdf).split())
+
+
+def test_the_summary_holds_the_persons_own_cases_of_that_month(client, db, staff):
+    theirs = done_cases(client, db, staff, 1, login="ground2@sprpta.test")[0]
+    sign_in_as(client, "gihan@sprpta.test")
+    recent, older = done_cases(client, db, staff, 2)
+    month = datetime.now(LOCAL).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    carried_out(db, older, month - timedelta(minutes=1))  # the last minute of the month before, in Sri Lankan time
+    this_month, before = f"{month:%Y-%m}", f"{month - timedelta(days=1):%Y-%m}"
+    assert handled(client)["months"] == [{"month": this_month, "cases": 1}, {"month": before, "cases": 1}]
+
+    r = summary(client, this_month)
+    text = pdf_text(r)
+    assert f"sprpta-work-summary-{this_month}.pdf" in r.headers["content-disposition"]
+    assert "Sunil Fernando" in text and f"{month:%B %Y}" in text and recent.reference_number in text
+    assert older.reference_number not in text and theirs.reference_number not in text
+    for private in ("Kamala Fernando", "0771234567", "Overtook on a blind bend"):
+        assert private not in text
+    assert older.reference_number in pdf_text(summary(client, before))
+    exported = db.scalars(select(AuditLog).where(AuditLog.action == "report.export")).all()
+    assert [a.details["month"] for a in exported] == [this_month, before]
+    assert {a.actor_user_id for a in exported} == {staff.staff.id}
+
+
+def test_a_long_month_prints_every_case():
+    now = datetime.now(LOCAL)
+    rows = [
+        WorkRow(
+            reference_number=f"SPRPTA-2026-{n:06d}", action="Fine", vehicle=None, area="Galle", decided_on=now,
+            carried_out_on=now, approved_on=None, proof_files=0,
+        )
+        for n in range(80)
+    ]
+    with pymupdf.open(stream=work_summary_pdf.render("සුනිල් ප්‍රනාන්දු", now, rows, now)) as pdf:
+        text = "".join(page.get_text() for page in pdf)
+    assert all(row.reference_number in text for row in rows) and "Supervisor" in text
+
+
+def test_the_summary_refuses_empty_or_bad_months_and_other_roles(client, db, staff):
+    month = f"{datetime.now(LOCAL):%Y-%m}"
+    assert summary(client, month).status_code == 403  # the signed-in officer
+    client.post("/api/auth/logout")
+    assert summary(client, month).status_code == 401
+    sign_in_as(client, "ground@sprpta.test")
+    nothing = summary(client, month)
+    assert nothing.status_code == 404 and nothing.json()["detail"]["code"] == "no_work"
+    for bad in ("2026-13", "2026-00", "0000-01", "2026", "december", "2026-12-01"):
+        assert summary(client, bad).status_code == 422, bad
+    assert db.scalar(select(AuditLog.id).where(AuditLog.action == "report.export")) is None

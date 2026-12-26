@@ -87,6 +87,24 @@ class HandledCounts(BaseModel):
     no_proof: int  # waiting, with no photo or receipt yet
 
 
+class WorkedMonth(BaseModel):
+    month: str  # "2026-12"
+    cases: int
+
+
+class WorkRow(BaseModel):
+    """One case in the monthly work summary."""
+
+    reference_number: str
+    action: str
+    vehicle: str | None
+    area: str | None
+    decided_on: datetime
+    carried_out_on: datetime
+    approved_on: datetime | None
+    proof_files: int
+
+
 class HandledPage(BaseModel):
     items: list[HandledCase]
     total: int
@@ -95,6 +113,7 @@ class HandledPage(BaseModel):
     counts: HandledCounts  # within the search, action and period chosen
     overall: HandledCounts  # everything this person handled
     this_month: int
+    months: list[WorkedMonth]  # the months with work in them, the latest first
 
 
 class MarkDoneBody(BaseModel):

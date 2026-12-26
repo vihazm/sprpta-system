@@ -1,4 +1,4 @@
-"""My Work: the cases a ground staff member marked done, to look back on.
+"""My Work: the cases a ground staff member marked done, to look back on and to report as a monthly summary.
 
 Only their own. A case someone else carried out never appears, not even in the counts, and like the rest of the
 ground staff portal nothing here is about the complainant.
@@ -10,13 +10,14 @@ from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import ComplaintStatus, DecisionAction
-from app.core.timezone import LOCAL
+from app.core.timezone import LOCAL, LOCAL_TIMEZONE
 from app.models import (
     Area,
     CaseDecision,
     Complaint,
     ComplaintAttachment,
     ImplementationRecord,
+    SolutionDocument,
     Vehicle,
 )
 from app.schemas.is_cases import (
@@ -26,8 +27,12 @@ from app.schemas.is_cases import (
     HandledPage,
     HandledPeriod,
     HandledSort,
+    WorkedMonth,
+    WorkRow,
 )
+from app.services import audit_service, work_summary_pdf
 from app.services.auth_service import Principal
+from app.services.complaint_intake_service import ComplaintError
 from app.services.is_case_service import ACTION_LABEL, LABEL, PROOF
 
 PAGE_SIZE = 10
@@ -77,6 +82,10 @@ def _month_start(now: datetime) -> datetime:
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
+def _next_month(month: datetime) -> datetime:
+    return month.replace(year=month.year + 1, month=1) if month.month == 12 else month.replace(month=month.month + 1)
+
+
 def _in_period(period: HandledPeriod) -> list[ColumnElement[bool]]:
     """By the day the work was carried out, in Sri Lankan time."""
     month = _month_start(datetime.now(LOCAL))
@@ -109,6 +118,48 @@ def _counts(db: Session, staff: Principal, where: list[ColumnElement[bool]]) -> 
         ).where(*where)
     ).one()
     return HandledCounts(**row._mapping)
+
+
+def _months(db: Session, staff: Principal) -> list[WorkedMonth]:
+    month = func.to_char(func.timezone(LOCAL_TIMEZONE, ImplementationRecord.done_at), "YYYY-MM").label("month")
+    rows = db.execute(_handled(select(month, func.count()), staff).group_by(month).order_by(month.desc()))
+    return [WorkedMonth(month=key, cases=cases) for key, cases in rows]
+
+
+def summary_pdf(db: Session, staff: Principal, year_month: str) -> bytes:
+    """The person's work of one month ("2026-12") as a PDF. The export is kept in the audit trail."""
+    month = datetime.strptime(year_month, "%Y-%m").replace(tzinfo=LOCAL)
+    query = (
+        _handled(
+            select(Complaint, ImplementationRecord, CaseDecision.action, _vehicle, Area.name, _proof_files, SolutionDocument.generated_at),
+            staff,
+        )
+        .join(SolutionDocument, SolutionDocument.id == ImplementationRecord.solution_document_id)
+        .where(ImplementationRecord.done_at >= month, ImplementationRecord.done_at < _next_month(month))
+        .order_by(*SORTS["oldest"])
+    )
+    rows = [
+        WorkRow(
+            reference_number=c.reference_number,
+            action=ACTION_LABEL[decided.value],
+            vehicle=vehicle,
+            area=area,
+            decided_on=decided_on,
+            carried_out_on=record.done_at,
+            approved_on=record.approved_at,
+            proof_files=proof_files,
+        )
+        for c, record, decided, vehicle, area, proof_files, decided_on in db.execute(query)
+    ]
+    if not rows:
+        raise ComplaintError(404, "no_work", "You have no finished cases in that month.")
+    content = work_summary_pdf.render(staff.name, month, rows, datetime.now(LOCAL))
+    audit_service.record(
+        db, staff, action="report.export", entity_type="report", entity_id=None,
+        details={"report": "work_summary", "format": "pdf", "month": year_month},
+    )
+    db.commit()
+    return content
 
 
 def list_handled(
@@ -156,4 +207,5 @@ def list_handled(
         counts=counts,
         overall=_counts(db, staff, []),
         this_month=_counts(db, staff, _in_period("month")).all,
+        months=_months(db, staff),
     )

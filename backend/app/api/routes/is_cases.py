@@ -66,6 +66,22 @@ def handled(
     )
 
 
+@router.get("/handled/summary")
+def work_summary(
+    staff: Staff, month: Annotated[str, Query(pattern=r"^20\d{2}-(0[1-9]|1[0-2])$")], db: Session = Depends(get_db)
+) -> Response:
+    """One month of the signed-in staff member's work as a PDF, for example ?month=2026-12."""
+    try:
+        content = is_handled_service.summary_pdf(db, staff, month)
+    except ComplaintError as exc:
+        raise _fail(exc) from None
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="sprpta-work-summary-{month}.pdf"', "Cache-Control": "no-store"},
+    )
+
+
 @router.get("/{case_id}", response_model=IsCase)
 def one_case(case_id: CaseId, staff: Staff, db: Session = Depends(get_db)) -> IsCase:
     try:
