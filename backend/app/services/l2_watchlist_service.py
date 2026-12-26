@@ -6,7 +6,7 @@ months (both in l2_limits). Only complaints that reached the area's officer coun
 complaints against the same bus are not counted: the officer cannot open them. A complaint with no matched bus (only
 a typed number) or no recorded owner cannot be grouped and is left out; the page says how many there are.
 
-The page shows counts and facts, never a verdict: these are complaints, not findings. "Substantiated" counts the
+The page shows counts and facts, never a verdict: these are complaints, not findings. "Proven" counts the
 cases decided as substantiated, and the actions taken leave out "no action".
 """
 

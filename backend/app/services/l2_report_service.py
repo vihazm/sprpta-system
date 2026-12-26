@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
+from app.core.enums import DecisionOutcome
 from app.core.timezone import LOCAL
 from app.models import Area, CaseDecision, Complaint, ComplaintCategory, Severity
 from app.schemas.l2_reports import AreaReportOut, BreakdownRow, Count, Measure
@@ -50,6 +51,10 @@ def _bounds(date_from: date, date_to: date) -> tuple[datetime, datetime]:
 
 def _words(value: str) -> str:
     return value.replace("_", " ").capitalize()
+
+
+def _outcome(value: str) -> str:
+    return cases.OUTCOME_LABEL[DecisionOutcome(value)].capitalize()
 
 
 class _Period:
@@ -148,7 +153,7 @@ def report(db: Session, officer: Principal, date_from: date, date_to: date) -> A
         on_time_percent=Measure(current=now.on_time_percent, previous=before.on_time_percent),
         by_category=_rows(now.categories, before.categories),
         by_severity=_rows(now.severities, before.severities, keep_order=True),
-        by_outcome=_rows(now.outcomes, before.outcomes, label=_words),
+        by_outcome=_rows(now.outcomes, before.outcomes, label=_outcome),
         by_action=_rows(now.actions, before.actions, label=_words),
     )
 

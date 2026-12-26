@@ -72,7 +72,7 @@ export function WatchlistHint({ c }: { c: CaseDetail }) {
     <Card className="gap-2 !bg-amber-50">
       <CardHeading title="On the watchlist" />
       <p className="text-[0.84rem] leading-[1.5]">
-        {w.vehicleNumber} has {w.complaints} complaints in {w.months} months, {w.substantiated} substantiated. These are
+        {w.vehicleNumber} has {w.complaints} complaints in {w.months} months, {w.substantiated} proven. These are
         complaints, not findings.
       </p>
       <Link
