@@ -5,7 +5,7 @@ email, and not the complaint text either.
 """
 
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -28,6 +28,7 @@ class DoneRecord(BaseModel):
     note: str
     proof: list[ProofFile]
     approved: bool
+    approved_on: datetime | None
 
 
 class IsCase(BaseModel):
@@ -45,6 +46,44 @@ class IsCase(BaseModel):
     can_mark_done: bool  # only while the case is waiting for implementation
     done: DoneRecord | None
     can_add_proof: bool  # the person who marked it done may add photos until the officer approves
+
+
+HandledFilter = Literal["waiting", "closed", "no_proof"]
+HandledPeriod = Literal["all", "month", "last_month", "year"]
+HandledSort = Literal["newest", "oldest", "approved", "reference"]
+
+
+class HandledCase(BaseModel):
+    """One row of My Work. The full case opens through IsCase."""
+
+    id: int
+    reference_number: str
+    subject: str | None
+    status: ComplaintStatus
+    status_label: str
+    action: str
+    vehicle: str | None
+    area: str | None
+    carried_out_on: datetime
+    approved_on: datetime | None
+    proof_files: int
+
+
+class HandledCounts(BaseModel):
+    all: int
+    waiting: int  # done, not approved yet
+    closed: int
+    no_proof: int  # waiting, with no photo or receipt yet
+
+
+class HandledPage(BaseModel):
+    items: list[HandledCase]
+    total: int
+    page: int
+    page_size: int
+    counts: HandledCounts  # within the search, action and period chosen
+    overall: HandledCounts  # everything this person handled
+    this_month: int
 
 
 class MarkDoneBody(BaseModel):

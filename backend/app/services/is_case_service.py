@@ -148,6 +148,7 @@ def _out(db: Session, c: Complaint, staff: Principal) -> IsCase:
             note=record.done_note,
             proof=_proof_of(db, c),
             approved=record.approved_at is not None,
+            approved_on=record.approved_at,
         )
         if record
         else None,
