@@ -69,7 +69,10 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "New suggestion", href: "/cp/new-suggestion", icon: "bulb" },
     { label: "My activity", href: "/cp/activity", icon: "list" },
   ],
-  implementing_staff: [{ label: "Case search", href: "/is/cases", icon: "search" }],
+  implementing_staff: [
+    { label: "Case search", href: "/is/cases", icon: "search" },
+    { label: "My Work", href: "/is/my-work", icon: "list" },
+  ],
   l1: [
     { label: "Dashboard", href: "/l1/dashboard", icon: "dashboard" },
     { label: "My Complaints", href: "/l1/complaints", icon: "complaints" },

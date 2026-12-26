@@ -8,6 +8,7 @@ import { FieldError } from "@/components/login/FieldError";
 import { notify } from "@/lib/notify";
 import { loadCase, searchCase } from "./api";
 import { CaseView } from "./CaseView";
+import { copyReference } from "./copy";
 import { MarkDoneDialog } from "./MarkDoneDialog";
 import { caseIdFrom } from "./query";
 import { QrScanner, canScan } from "./QrScanner";
@@ -60,16 +61,6 @@ export function CaseSearch({ initial, initialQuery, initialError }: { initial: I
       void find(id);
     } catch {
       notify.error("Could not paste", "Press and hold in the box and choose Paste instead.");
-    }
-  }
-
-  async function copy() {
-    if (!current) return;
-    try {
-      await navigator.clipboard.writeText(current.reference);
-      notify.success("Copied", `${current.reference} is on the clipboard.`);
-    } catch {
-      notify.error("Could not copy", "Select the case ID and copy it by hand.");
     }
   }
 
@@ -184,7 +175,7 @@ export function CaseSearch({ initial, initialQuery, initialError }: { initial: I
         <section className="flex min-w-0 flex-[2_1_26rem] flex-col gap-5" aria-live="polite">
           {current ? (
             <>
-              <CaseView c={current} onCopy={() => void copy()} onChange={() => void refresh()} />
+              <CaseView c={current} onCopy={() => void copyReference(current.reference)} onChange={() => void refresh()} />
               {current.canMarkDone && (
                 <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-[1.4rem] bg-white/95 px-5 py-3.5 shadow-[0_18px_40px_-16px_rgba(60,20,30,0.35),0_0_0_1px_rgba(60,20,30,0.06)] backdrop-blur-md">
                   <p className={`m-0 max-w-[24rem] ${muted}`}>Done carrying it out? Record it here. This cannot be undone from this portal.</p>

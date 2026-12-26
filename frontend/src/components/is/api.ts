@@ -1,5 +1,5 @@
 import { api, type ApiResult } from "@/lib/api-client";
-import type { IsCase, ProofFile } from "./types";
+import type { HandledCase, HandledCounts, HandledPage, HandledQuery, IsCase, ProofFile } from "./types";
 
 // The calls behind the ground staff portal. The API speaks snake_case and the components camelCase, so the
 // conversion happens here and nowhere else.
@@ -20,7 +20,7 @@ type ApiCase = {
   route_stand: string | null;
   area: string | null;
   can_mark_done: boolean;
-  done: { done_by: string; carried_out_on: string; note: string; proof: ApiProof[]; approved: boolean } | null;
+  done: { done_by: string; carried_out_on: string; note: string; proof: ApiProof[]; approved: boolean; approved_on: string | null } | null;
   can_add_proof: boolean;
 };
 
@@ -46,6 +46,7 @@ function toCase(c: ApiCase): IsCase {
       note: c.done.note,
       proof: c.done.proof.map(toProof),
       approved: c.done.approved,
+      approvedOn: c.done.approved_on,
     },
     canAddProof: c.can_add_proof,
   };
@@ -74,6 +75,60 @@ export async function uploadProof(id: number, file: File): Promise<ApiResult<Pro
 
 export async function loadCase(id: number): Promise<ApiResult<IsCase>> {
   return mapData(await api<ApiCase>(`${CASES}/${id}`), toCase);
+}
+
+type ApiCounts = { all: number; waiting: number; closed: number; no_proof: number };
+type ApiHandled = {
+  items: {
+    id: number;
+    reference_number: string;
+    subject: string | null;
+    status: HandledCase["status"];
+    status_label: string;
+    action: string;
+    vehicle: string | null;
+    area: string | null;
+    carried_out_on: string;
+    approved_on: string | null;
+    proof_files: number;
+  }[];
+  total: number;
+  page: number;
+  page_size: number;
+  counts: ApiCounts;
+  overall: ApiCounts;
+  this_month: number;
+};
+
+const toCounts = (c: ApiCounts): HandledCounts => ({ all: c.all, waiting: c.waiting, closed: c.closed, noProof: c.no_proof });
+
+/** The cases the signed-in staff member marked done. */
+export async function listHandled(query: HandledQuery): Promise<ApiResult<HandledPage>> {
+  const params = new URLSearchParams({ period: query.period, sort: query.sort, page: String(query.page) });
+  if (query.show) params.set("show", query.show);
+  if (query.action) params.set("action", query.action);
+  if (query.search) params.set("search", query.search);
+  return mapData(await api<ApiHandled>(`${CASES}/handled?${params}`), (p) => ({
+    items: p.items.map((c) => ({
+      id: c.id,
+      reference: c.reference_number,
+      subject: c.subject,
+      status: c.status,
+      statusLabel: c.status_label,
+      action: c.action,
+      vehicle: c.vehicle,
+      area: c.area,
+      carriedOutOn: c.carried_out_on,
+      approvedOn: c.approved_on,
+      proofFiles: c.proof_files,
+    })),
+    total: p.total,
+    page: p.page,
+    pageSize: p.page_size,
+    counts: toCounts(p.counts),
+    overall: toCounts(p.overall),
+    thisMonth: p.this_month,
+  }));
 }
 
 /** Where the browser opens a proof file. */
