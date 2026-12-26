@@ -14,7 +14,7 @@ const CONSTANTS = [
   { key: "credit_value", label: "Credit value", hint: "Points added per verified commendation", step: 0.5 },
   { key: "credit_cap", label: "Credit cap", hint: "Most commendations that count", step: 1 },
   { key: "window_months", label: "Window (months)", hint: "How far back complaints count", step: 1 },
-  { key: "partial_factor", label: "Partly substantiated", hint: "Share of the weight it counts (0 to 1)", step: 0.05 },
+  { key: "partial_factor", label: "Partially proven", hint: "Share of the weight it counts (0 to 1)", step: 0.05 },
 ] as const;
 const BANDS = [
   { key: "excellent", label: "Excellent from" },

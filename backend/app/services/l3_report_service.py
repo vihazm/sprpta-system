@@ -28,7 +28,7 @@ from app.models import (
 from app.schemas.l3_reports import ReportFilters, ReportOut, ReportType
 from app.services import audit_service
 from app.services.auth_service import Principal
-from app.services.l2_case_service import overdue
+from app.services.l2_case_service import OUTCOME_LABEL, overdue
 from app.services.portal_suggestion_service import in_register
 
 PREVIEW_ROWS = 50
@@ -109,7 +109,7 @@ def _decisions(f: ReportFilters) -> Report:
         columns=["Reference", "Decided", "Area", "Category", "Severity", "Action", "Outcome", "Decided by"],
         query=query,
         cells=lambda d, reference, area, category, severity, officer: [
-            reference, _day(d.decided_at), area or "", category or "", severity, _words(d.action), _words(d.outcome), officer,
+            reference, _day(d.decided_at), area or "", category or "", severity, _words(d.action), OUTCOME_LABEL[d.outcome].capitalize(), officer,
         ],
     )
 

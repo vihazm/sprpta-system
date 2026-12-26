@@ -79,7 +79,7 @@ def test_the_breakdowns_count_categories_severities_outcomes_and_actions(client,
     assert [r["key"] for r in body["by_severity"]] == ["Critical", "Low"]  # in rank order
     assert rows("by_outcome") == {"substantiated": (1, 0), "not_substantiated": (1, 0)}
     assert rows("by_action") == {"suspension": (1, 0), "warning": (1, 0)}
-    assert {r["label"] for r in body["by_outcome"]} == {"Substantiated", "Not substantiated"}
+    assert {r["label"] for r in body["by_outcome"]} == {"Proven", "Unproven"}
 
 
 def test_another_areas_cases_never_appear(client, db, area):
@@ -123,7 +123,7 @@ def test_the_csv_has_the_header_and_the_rows_and_is_audited(client, db, area):
     assert lines[0] == "Section,Item,This period,Previous period"
     assert "Period,Area,Galle," in lines
     assert "Summary,Received,3,2" in lines and "Summary,Decided,2,0" in lines and "Summary,Overdue now,1," in lines
-    assert "By decision outcome,Substantiated,1,0" in lines and "Actions taken,Suspension,1,0" in lines
+    assert "By decision outcome,Proven,1,0" in lines and "Actions taken,Suspension,1,0" in lines
     assert "By severity,Critical,0,1" in lines
     assert db.scalar(select(AuditLog).where(AuditLog.action == "report.export")).details["format"] == "csv"
 

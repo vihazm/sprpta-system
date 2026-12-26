@@ -5,6 +5,7 @@ import { ChoiceGroup } from "@/components/dashboard/ChoiceGroup";
 import { ConfirmDialog } from "@/components/dashboard/ConfirmDialog";
 import { CharCount, Field, textareaClass } from "@/components/dashboard/controls";
 import { Icon } from "@/components/dashboard/icons";
+import { Note } from "@/components/dashboard/Note";
 import { Card, CardHeading, PillButton, muted } from "@/components/dashboard/ui";
 import { notify } from "@/lib/notify";
 import { escalateCase, recordDecision } from "../api";
@@ -26,6 +27,7 @@ export function DecisionStep({ c, level, onChange }: { c: CaseDetail; level: Lev
   const [escalating, setEscalating] = useState(false);
 
   const complete = action !== null && outcome !== null && reasoning.trim() !== "";
+  const punishesUnproven = outcome === "not_substantiated" && action !== null && action !== "no_action";
   const unchanged =
     c.decision !== null &&
     action === c.decision.action &&
@@ -76,6 +78,14 @@ export function DecisionStep({ c, level, onChange }: { c: CaseDetail; level: Lev
             onChange={([value]) => setOutcome(OUTCOMES.find((o) => o.value === value)?.key ?? null)}
           />
         </Field>
+        <div role="status" className="empty:hidden">
+          {punishesUnproven && (
+            <Note tone="warn">
+              <b>Please check:</b> you chose {ACTION_LABEL[action]}, but the complaint is Unproven. An unproven complaint
+              usually gets No action. You can still save this if it is what you mean.
+            </Note>
+          )}
+        </div>
         <Field label="Reasoning" htmlFor="decision-reasoning">
           <textarea
             id="decision-reasoning"

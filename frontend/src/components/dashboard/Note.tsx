@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 const TONES = {
   neutral: "bg-[#f7f4f5] text-muted",
   alert: "bg-red-50 text-red-800",
+  warn: "bg-amber-50 text-amber-900",
   rose: "bg-crimson/10 text-crimson-deep",
   good: "bg-emerald-50 text-emerald-900",
 };

@@ -19,9 +19,9 @@ export const ACTION_LABEL: Record<DecisionAction, string> = {
 };
 
 export const OUTCOME_LABEL: Record<DecisionOutcome, string> = {
-  substantiated: "Substantiated",
-  partly_substantiated: "Partly substantiated",
-  not_substantiated: "Not substantiated",
+  substantiated: "Proven",
+  partly_substantiated: "Partially proven",
+  not_substantiated: "Unproven",
 };
 
 // The longest text the server accepts in each box (see app/schemas/l2_cases.py).

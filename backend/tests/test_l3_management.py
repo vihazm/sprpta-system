@@ -243,7 +243,7 @@ def test_the_decisions_report_lists_decided_cases(client, db, chair):
     assert report["total"] == 1
     row = dict(zip(report["columns"], report["rows"][0], strict=True))
     assert row["Reference"] == case.reference_number and row["Action"] == "Suspension"
-    assert row["Outcome"] == "Substantiated" and row["Decided by"] == "Gihan Samaraweera"
+    assert row["Outcome"] == "Proven" and row["Decided by"] == "Gihan Samaraweera"
     assert client.get(f"{REPORTS}/decisions", params={"area_id": chair.matara.id}).json()["total"] == 0
 
 
