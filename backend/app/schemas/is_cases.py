@@ -31,6 +31,15 @@ class DoneRecord(BaseModel):
     approved_on: datetime | None
 
 
+class CloseBy(BaseModel):
+    """The case's close-by time target, while the work is still to be done."""
+
+    at: datetime
+    days_left: int  # calendar days: 0 on the day itself, negative once past
+    overdue: bool
+    due_soon: bool
+
+
 class IsCase(BaseModel):
     id: int
     reference_number: str
@@ -43,6 +52,7 @@ class IsCase(BaseModel):
     vehicle: str | None
     route_stand: str | None
     area: str | None
+    close_by: CloseBy | None  # none once the work is done
     has_document: bool  # the solution document can be downloaded
     can_mark_done: bool  # only while the case is waiting for implementation
     done: DoneRecord | None

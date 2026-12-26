@@ -2,6 +2,9 @@
 
 export type ProofFile = { id: number; fileName: string; mimeType: string; sizeBytes: number };
 
+/** The close-by target of a case whose work is still to be done. Days are calendar days, negative once past. */
+export type CloseBy = { at: string; daysLeft: number; overdue: boolean; dueSoon: boolean };
+
 export type IsCase = {
   id: number;
   reference: string;
@@ -14,6 +17,7 @@ export type IsCase = {
   vehicle: string | null;
   routeStand: string | null;
   area: string | null;
+  closeBy: CloseBy | null;
   hasDocument: boolean;
   canMarkDone: boolean;
   done: {

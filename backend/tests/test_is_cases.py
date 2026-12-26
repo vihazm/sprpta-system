@@ -88,6 +88,47 @@ def test_the_case_shows_what_to_do_and_nothing_about_the_complainant(client, db,
     assert "description" not in body and "complainant" not in body
 
 
+# ---------------------------------------------------------------- the deadline
+
+
+def close_by_after(client, db, case, days_ago):
+    """The deadline shown for a case registered this many days ago. The low severity of the tests has its own target."""
+    case.registered_at = datetime.now(LOCAL) - timedelta(days=days_ago)
+    db.commit()
+    return client.get(f"{IS}/{case.id}").json()["close_by"]
+
+
+def test_the_case_shows_the_same_deadline_the_officer_sees_until_it_is_done(client, db, staff):
+    case = to_implementation(client, db, staff)
+    officers = client.get(f"{L2}/{case.id}").json()
+    sign_in_as(client, "ground@sprpta.test")
+    shown = client.get(f"{IS}/{case.id}").json()["close_by"]
+    assert datetime.fromisoformat(shown["at"]) == datetime.fromisoformat(officers["due_at"])
+    assert client.post(f"{IS}/{case.id}/done", json={"note": "Done."}).json()["close_by"] is None
+
+
+def test_the_deadline_says_how_long_is_left_and_when_it_has_passed(client, db, staff):
+    case = to_implementation(client, db, staff)
+    target = staff.low.close_days
+    sign_in_as(client, "ground@sprpta.test")
+    far = close_by_after(client, db, case, target - 10)
+    assert far["days_left"] == 10 and not far["overdue"] and not far["due_soon"]
+    near = close_by_after(client, db, case, target - 2)
+    assert near["days_left"] == 2 and near["due_soon"] and not near["overdue"]
+    late = close_by_after(client, db, case, target + 3)
+    assert late["days_left"] == -3 and late["overdue"] and not late["due_soon"]
+    case.paused_total = timedelta(days=5)  # time spent Incomplete does not count
+    assert close_by_after(client, db, case, target + 3)["days_left"] == 2
+
+
+def test_an_escalated_case_keeps_level_3s_deadline(client, db, staff):
+    case = to_implementation(client, db, staff)
+    case.escalated_at = datetime.now(LOCAL)
+    db.commit()
+    sign_in_as(client, "ground@sprpta.test")
+    assert client.get(f"{IS}/{case.id}").json()["close_by"] is not None
+
+
 # ---------------------------------------------------------------- marking it done
 
 

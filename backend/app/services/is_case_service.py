@@ -27,13 +27,15 @@ from app.models import (
     ImplementationRecord,
     Person,
     RouteStand,
+    Severity,
     SolutionDocument,
     User,
     Vehicle,
     ComplaintTargetType,
 )
-from app.schemas.is_cases import DoneRecord, IsCase, MarkDoneBody, ProofFile
+from app.schemas.is_cases import CloseBy, DoneRecord, IsCase, MarkDoneBody, ProofFile
 from app.services import audit_service
+from app.services import l2_case_service as targets
 from app.services import complaint_attachment_service as attachments
 from app.services.auth_service import Principal
 from app.services.complaint_intake_service import ComplaintError
@@ -132,6 +134,24 @@ def _proof_of(db: Session, c: Complaint) -> list[ProofFile]:
     return [ProofFile.model_validate(a, from_attributes=True) for a in rows]
 
 
+def _close_by(db: Session, c: Complaint) -> CloseBy | None:
+    """The same close-by target the officer (or Level 3, for an escalated case) sees."""
+    if c.status != ComplaintStatus.AWAITING_IMPLEMENTATION:
+        return None
+    due = db.scalar(
+        select(targets.due_at(level3=c.escalated_at is not None))
+        .select_from(Complaint)
+        .join(Severity, Severity.id == Complaint.severity_id)
+        .where(Complaint.id == c.id)
+    )
+    if due is None:
+        return None
+    now = datetime.now(LOCAL)
+    return CloseBy(
+        at=due, days_left=targets.days_left(due, now), overdue=due < now, due_soon=targets.is_due_soon(due, now)
+    )
+
+
 def _out(db: Session, c: Complaint, staff: Principal) -> IsCase:
     decision = db.scalar(select(CaseDecision).where(CaseDecision.complaint_id == c.id))
     document = db.scalar(select(SolutionDocument).where(SolutionDocument.complaint_id == c.id))
@@ -151,6 +171,7 @@ def _out(db: Session, c: Complaint, staff: Principal) -> IsCase:
         vehicle=vehicle.vehicle_number if vehicle else c.vehicle_number_entered,
         route_stand=_name(db, RouteStand, c.route_stand_id),
         area=_name(db, Area, c.area_id),
+        close_by=_close_by(db, c),
         has_document=document is not None,
         can_mark_done=c.status == ComplaintStatus.AWAITING_IMPLEMENTATION,
         done=DoneRecord(

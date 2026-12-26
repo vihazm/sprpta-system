@@ -20,6 +20,7 @@ type ApiCase = {
   vehicle: string | null;
   route_stand: string | null;
   area: string | null;
+  close_by: { at: string; days_left: number; overdue: boolean; due_soon: boolean } | null;
   has_document: boolean;
   can_mark_done: boolean;
   done: { done_by: string; carried_out_on: string; note: string; proof: ApiProof[]; approved: boolean; approved_on: string | null } | null;
@@ -41,6 +42,12 @@ function toCase(c: ApiCase): IsCase {
     vehicle: c.vehicle,
     routeStand: c.route_stand,
     area: c.area,
+    closeBy: c.close_by && {
+      at: c.close_by.at,
+      daysLeft: c.close_by.days_left,
+      overdue: c.close_by.overdue,
+      dueSoon: c.close_by.due_soon,
+    },
     hasDocument: c.has_document,
     canMarkDone: c.can_mark_done,
     done: c.done && {

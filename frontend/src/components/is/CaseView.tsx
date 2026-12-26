@@ -2,6 +2,7 @@ import { Icon } from "@/components/dashboard/icons";
 import { Card, Chip, eyebrow, muted } from "@/components/dashboard/ui";
 import { formatSize, isImage } from "@/components/cp/files";
 import { AddProof } from "./AddProof";
+import { Deadline } from "./Deadline";
 import { DownloadDocument } from "./DownloadDocument";
 import { proofUrl } from "./api";
 import { formatDay } from "./query";
@@ -80,6 +81,8 @@ export function CaseView({ c, onCopy, onChange }: { c: IsCase; onCopy: () => voi
             {c.statusLabel}
           </Chip>
         </div>
+
+        {c.closeBy && <Deadline closeBy={c.closeBy} />}
 
         <div className="rounded-[1.25rem] bg-[#fbeff2] px-[1.15rem] py-[1.05rem]">
           <p className="m-0 text-[0.69rem] font-bold uppercase tracking-[0.09em] text-[#7e0c23]">{c.done ? "Action carried out" : "Action to carry out"}</p>
