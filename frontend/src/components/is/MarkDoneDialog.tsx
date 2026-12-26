@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { CharCount, inputClass, textareaClass } from "@/components/dashboard/controls";
 import { Icon } from "@/components/dashboard/icons";
-import { muted } from "@/components/dashboard/ui";
+import { PillButton, muted } from "@/components/dashboard/ui";
 import { ACCEPT, MAX_FILES, checkFile, formatSize, withKnownType } from "@/components/cp/files";
 import { FieldError } from "@/components/login/FieldError";
 import { notify } from "@/lib/notify";
 import { markDone, uploadProof } from "./api";
+import { clearDraft, readDraft, saveDraft } from "./draft";
+import { formatMoment } from "./query";
 import type { IsCase } from "./types";
 
 const NOTE_MAX = 1000;
@@ -22,21 +24,25 @@ const today = () => new Date().toLocaleDateString("en-CA");
 
 /**
  * "Mark as done" (UI-IS-03): the day it was carried out, how, and an optional photo or receipt. On a phone it opens
- * from the bottom. Marking a case done cannot be undone from this portal, so the button says so.
+ * from the bottom. Marking a case done cannot be undone from this portal, so the button says so. An unfinished note and
+ * its day are kept on the device until it is confirmed.
  */
 export function MarkDoneDialog({
   c,
+  userId,
   onDone,
   onClose,
 }: {
   c: IsCase;
+  userId: number;
   onDone: (updated: IsCase, notAttached: string[]) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [day, setDay] = useState(today);
-  const [note, setNote] = useState("");
+  const [kept, setKept] = useState(() => readDraft(userId, c.id)); // what an earlier visit left unfinished
+  const [day, setDay] = useState(kept?.day || today());
+  const [note, setNote] = useState(kept?.note ?? "");
   const [files, setFiles] = useState<File[]>([]);
   const [problems, setProblems] = useState<string[]>([]);
   const [tried, setTried] = useState(false);
@@ -49,6 +55,22 @@ export function MarkDoneDialog({
 
   const noteError = !note.trim() ? "Write a short note about how it was carried out." : "";
   const dayError = !day ? "Choose the day." : day > today() ? "The day cannot be in the future." : "";
+
+  function change(next: { note?: string; day?: string }) {
+    const values = { note, day, ...next };
+    setNote(values.note);
+    setDay(values.day);
+    // The day is kept with the note, so a note finished tomorrow still says the work was done today.
+    if (values.note.trim() || values.day !== today()) saveDraft(userId, c.id, values.note, values.day);
+    else clearDraft(userId, c.id);
+  }
+
+  function startAgain() {
+    clearDraft(userId, c.id);
+    setKept(null);
+    setNote("");
+    setDay(today());
+  }
 
   function addFiles(list: FileList) {
     const accepted: File[] = [];
@@ -73,6 +95,7 @@ export function MarkDoneDialog({
       setBusy(false);
       return notify.error("Could not mark it as done", done.message);
     }
+    clearDraft(userId, c.id);
     // It is recorded now. A photo that fails does not undo it; the person is told which ones to add again.
     const failed: string[] = [];
     for (const [i, file] of files.entries()) {
@@ -101,6 +124,17 @@ export function MarkDoneDialog({
         {c.reference} · {c.action}
       </p>
 
+      {kept && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-[1.1rem] bg-emerald-50 px-4 py-3">
+          <p className="m-0 flex-[1_1_14rem] text-[0.8rem] font-semibold leading-[1.45] text-emerald-900">
+            Your unfinished note from {formatMoment(kept.savedAt)} is back. Choose any photos again.
+          </p>
+          <PillButton disabled={busy} onClick={startAgain}>
+            Start again
+          </PillButton>
+        </div>
+      )}
+
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-[0.4rem]">
           <label htmlFor="done-day" className="text-[0.78rem] font-bold">
@@ -112,7 +146,7 @@ export function MarkDoneDialog({
             className={inputClass}
             value={day}
             max={today()}
-            onChange={(e) => setDay(e.target.value)}
+            onChange={(e) => change({ day: e.target.value })}
             aria-invalid={!!(tried && dayError)}
             aria-describedby="done-day-err"
           />
@@ -126,7 +160,7 @@ export function MarkDoneDialog({
               <button
                 key={text}
                 type="button"
-                onClick={() => setNote(text)}
+                onClick={() => change({ note: text })}
                 className="focus-ring min-h-[2.5rem] cursor-pointer rounded-full border-[1.5px] border-[#e4dde0] bg-white px-3.5 text-[0.8rem] font-bold text-slate-ink transition-colors hover:border-crimson hover:text-crimson"
               >
                 {text.replace(/\.$/, "")}
@@ -145,7 +179,7 @@ export function MarkDoneDialog({
             placeholder="Write a short note"
             maxLength={NOTE_MAX}
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => change({ note: e.target.value })}
             aria-invalid={!!(tried && noteError)}
             aria-describedby="done-note-err"
           />
