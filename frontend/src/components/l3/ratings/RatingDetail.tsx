@@ -57,7 +57,7 @@ export function RatingDetail({ rating: r }: { rating: PersonRating }) {
       <Card>
         <CardHeading
           title="Decided complaints"
-          subtitle={`Proven complaints add their severity weight to the penalty, partially proven ones half of it. The last ${f.windowMonths} months.`}
+          subtitle={`Proven complaints add their severity weight to the penalty, partially proven ones only part of it. The last ${f.windowMonths} months.`}
         />
         {r.complaints.length === 0 ? (
           <Note>No complaint against {r.name} was decided in this period.</Note>
