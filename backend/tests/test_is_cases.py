@@ -9,7 +9,7 @@ from app.core.rate_limit import case_searches
 from app.core.enums import ComplaintStatus, MessageType
 from app.core.roles import UserRole
 from app.core.timezone import LOCAL
-from app.models import AuditLog, ComplaintAttachment, ImplementationRecord, OutboundMessage
+from app.models import AuditLog, ComplaintAttachment, ImplementationRecord, OutboundMessage, SolutionDocument
 from tests.conftest import PASSWORD, make_user, sign_in
 from tests.test_l2_cases import area, decide, forwarded  # noqa: F401  (area is a fixture)
 
@@ -86,6 +86,47 @@ def test_the_case_shows_what_to_do_and_nothing_about_the_complainant(client, db,
     for private in ("Kamala Fernando", "0771234567", "Overtook on a blind bend"):
         assert private not in text
     assert "description" not in body and "complainant" not in body
+
+
+# ---------------------------------------------------------------- the deadline
+
+
+def close_by_after(client, db, case, days_ago):
+    """The deadline shown for a case registered this many days ago. The low severity of the tests has its own target."""
+    case.registered_at = datetime.now(LOCAL) - timedelta(days=days_ago)
+    db.commit()
+    return client.get(f"{IS}/{case.id}").json()["close_by"]
+
+
+def test_the_case_shows_the_same_deadline_the_officer_sees_until_it_is_done(client, db, staff):
+    case = to_implementation(client, db, staff)
+    officers = client.get(f"{L2}/{case.id}").json()
+    sign_in_as(client, "ground@sprpta.test")
+    shown = client.get(f"{IS}/{case.id}").json()["close_by"]
+    assert datetime.fromisoformat(shown["at"]) == datetime.fromisoformat(officers["due_at"])
+    assert client.post(f"{IS}/{case.id}/done", json={"note": "Done."}).json()["close_by"] is None
+
+
+def test_the_deadline_says_how_long_is_left_and_when_it_has_passed(client, db, staff):
+    case = to_implementation(client, db, staff)
+    target = staff.low.close_days
+    sign_in_as(client, "ground@sprpta.test")
+    far = close_by_after(client, db, case, target - 10)
+    assert far["days_left"] == 10 and not far["overdue"] and not far["due_soon"]
+    near = close_by_after(client, db, case, target - 2)
+    assert near["days_left"] == 2 and near["due_soon"] and not near["overdue"]
+    late = close_by_after(client, db, case, target + 3)
+    assert late["days_left"] == -3 and late["overdue"] and not late["due_soon"]
+    case.paused_total = timedelta(days=5)  # time spent Incomplete does not count
+    assert close_by_after(client, db, case, target + 3)["days_left"] == 2
+
+
+def test_an_escalated_case_keeps_level_3s_deadline(client, db, staff):
+    case = to_implementation(client, db, staff)
+    case.escalated_at = datetime.now(LOCAL)
+    db.commit()
+    sign_in_as(client, "ground@sprpta.test")
+    assert client.get(f"{IS}/{case.id}").json()["close_by"] is not None
 
 
 # ---------------------------------------------------------------- marking it done
@@ -262,6 +303,72 @@ def test_only_implementing_staff_may_use_the_portal_and_approve_is_for_officers(
     assert search(client, str(case.id)).status_code == 401
     sign_in_as(client, "ground@sprpta.test")
     assert client.post(f"{L2}/{case.id}/approve").status_code == 403
+
+
+# ---------------------------------------------------------------- downloading the solution document
+
+
+def document_of(client, case):
+    return client.get(f"{IS}/{case.id}/solution-document")
+
+
+def test_the_solution_document_can_be_downloaded_and_the_download_is_audited(client, db, staff):
+    case = to_implementation(client, db, staff)
+    officers_copy = client.get(f"{L2}/{case.id}/solution-document").content
+    sign_in_as(client, "ground@sprpta.test")
+    assert search(client, str(case.id)).json()["has_document"] is True
+    r = document_of(client, case)
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    assert r.content == officers_copy and r.content.startswith(b"%PDF")
+    assert r.headers["content-disposition"].startswith("attachment") and case.reference_number in r.headers["content-disposition"]
+    assert r.headers["cache-control"] == "no-store"
+    seen = db.scalars(select(AuditLog).where(AuditLog.action == "solution_document.view", AuditLog.actor_user_id == staff.staff.id))
+    assert [a.complaint_id for a in seen] == [case.id]
+    assert client.get(f"{IS}/{case.id}").json()["can_mark_done"] is True  # downloading changes nothing about the case
+
+
+def test_a_case_without_a_solution_document_has_nothing_to_download(client, db, staff):
+    case = forwarded(db, staff)
+    assert decide(client, case.id).status_code == 200  # decided, but the document is not made yet
+    sign_in_as(client, "ground@sprpta.test")
+    assert document_of(client, case).status_code == 404
+
+
+def test_the_document_follows_who_may_see_the_case(client, db, staff):
+    case = to_implementation(client, db, staff)
+    sign_in_as(client, "ground2@sprpta.test")
+    assert document_of(client, case).status_code == 200  # still waiting, so any ground staff member may carry it out
+    sign_in_as(client, "ground@sprpta.test")
+    client.post(f"{IS}/{case.id}/done", json={"note": "Done."})
+    assert document_of(client, case).status_code == 200
+    sign_in_as(client, "ground2@sprpta.test")
+    assert document_of(client, case).status_code == 404
+    sign_in_as(client, "gihan@sprpta.test")
+    assert document_of(client, case).status_code == 403  # the officers have their own way to it
+    client.post("/api/auth/logout")
+    assert document_of(client, case).status_code == 401
+
+
+def test_a_document_missing_from_the_server_is_reported_and_not_audited(client, db, staff):
+    case = to_implementation(client, db, staff)
+    stored = db.scalar(select(SolutionDocument).where(SolutionDocument.complaint_id == case.id))
+    (staff.tmp / stored.pdf_path).unlink()
+    sign_in_as(client, "ground@sprpta.test")
+    r = document_of(client, case)
+    assert r.status_code == 404 and r.json()["detail"]["code"] == "file_missing"
+    assert db.scalar(select(AuditLog.id).where(AuditLog.action == "solution_document.view")) is None
+
+
+def test_the_document_of_a_case_level_3_decided_can_be_downloaded_too(client, db, staff):
+    make_user(db, "chair@sprpta.test", UserRole.L3, full_name="The Chairman")
+    case = forwarded(db, staff)
+    client.post(f"{L2}/{case.id}/escalate", json={"reason": "Needs the Chairman."})
+    sign_in_as(client, "chair@sprpta.test")
+    assert decide_at(client, "/api/l3/cases", case.id).status_code == 200
+    body = {"summary": "Reckless overtaking.", "solution_details": "Suspend the driver for 3 days."}
+    assert client.post(f"/api/l3/cases/{case.id}/solution-document", json=body).status_code == 201
+    sign_in_as(client, "ground@sprpta.test")
+    assert document_of(client, case).content.startswith(b"%PDF")
 
 
 # ---------------------------------------------------------------- the QR code on the document

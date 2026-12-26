@@ -16,3 +16,7 @@ export function caseIdFrom(text: string): string {
 /** A date as "24 Nov 2026", in Sri Lankan time. */
 export const formatDay = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "short", year: "numeric" });
+
+/** A moment as "24 Nov, 14:05", in Sri Lankan time. */
+export const formatMoment = (time: number) =>
+  new Date(time).toLocaleString("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

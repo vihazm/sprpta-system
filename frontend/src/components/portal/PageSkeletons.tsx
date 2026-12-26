@@ -240,6 +240,19 @@ export function CaseReviewSkeleton() {
   );
 }
 
+// ---------------------------------------------------------------- Ground staff screens
+
+export function MyWorkSkeleton() {
+  return (
+    <div className={stack}>
+      <Skeleton className="h-3 w-32" />
+      <Skeleton className="h-[2.4rem] w-64 max-w-full" />
+      <SkeletonCard height="min-h-[9rem]" />
+      <SkeletonGrid cells={[[5, "min-h-[30rem]"], [7, "min-h-[30rem]"]]} />
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- Complainant screens
 
 export function CpDashboardSkeleton() {
