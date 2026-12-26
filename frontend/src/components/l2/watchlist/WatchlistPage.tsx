@@ -70,7 +70,7 @@ export function WatchlistPage({ data, open }: { data?: WatchlistData; open: numb
         <div className={`hidden gap-x-4 px-4 lg:grid ${LARGE_COLUMNS}`} aria-hidden="true">
           <span className={HEAD}>{kind === "owners" ? "Operator" : "Bus"}</span>
           <span className={HEAD}>Complaints</span>
-          <span className={HEAD}>Substantiated</span>
+          <span className={HEAD}>Proven</span>
           <span className={HEAD}>Latest</span>
           <span className={HEAD}>Most common category</span>
           <span className={HEAD}>Actions taken</span>
@@ -116,7 +116,7 @@ function Item({ row, kind, startOpen }: { row: WatchlistRow; kind: WatchlistKind
           <span className={muted}>{kind === "vehicles" ? (row.vehicleType ?? "Vehicle") : `${row.buses} ${row.buses === 1 ? "bus" : "buses"}`}</span>
         </span>
         <Fact label="Complaints" value={String(row.complaints)} strong />
-        <Fact label="Substantiated" value={String(row.substantiated)} />
+        <Fact label="Proven" value={String(row.substantiated)} />
         <Fact label="Latest" value={shortDate(row.latest)} />
         <Fact label="Most common category" value={row.topCategory ?? "–"} />
         <Fact label="Actions taken" value={actionsText(row)} />

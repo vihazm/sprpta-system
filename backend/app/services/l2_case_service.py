@@ -110,9 +110,9 @@ ACTION_LABEL = {
     DecisionAction.NO_ACTION: "No action",
 }
 OUTCOME_LABEL = {
-    DecisionOutcome.SUBSTANTIATED: "substantiated",
-    DecisionOutcome.PARTLY_SUBSTANTIATED: "partly substantiated",
-    DecisionOutcome.NOT_SUBSTANTIATED: "not substantiated",
+    DecisionOutcome.SUBSTANTIATED: "proven",
+    DecisionOutcome.PARTLY_SUBSTANTIATED: "partially proven",
+    DecisionOutcome.NOT_SUBSTANTIATED: "unproven",
 }
 
 

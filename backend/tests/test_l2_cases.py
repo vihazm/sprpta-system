@@ -395,7 +395,7 @@ def test_the_solution_document_needs_a_decision_and_moves_the_case_on(client, db
     assert made.status_code == 201, made.text
     detail = made.json()
     assert detail["status"] == "awaiting_implementation" and detail["due_kind"] == "close"
-    assert detail["solution_document"]["verdict_text"] == "Suspension. The complaint is substantiated."
+    assert detail["solution_document"]["verdict_text"] == "Suspension. The complaint is proven."
 
     stored = db.scalar(select(SolutionDocument).where(SolutionDocument.complaint_id == case.id))
     assert (area.tmp / stored.pdf_path).read_bytes().startswith(b"%PDF-")

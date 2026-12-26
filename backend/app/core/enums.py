@@ -42,6 +42,8 @@ class DecisionAction(StrEnum):
 
 
 class DecisionOutcome(StrEnum):
+    """People see these as proven, partially proven and unproven (OUTCOME_LABEL)."""
+
     SUBSTANTIATED = "substantiated"
     PARTLY_SUBSTANTIATED = "partly_substantiated"
     NOT_SUBSTANTIATED = "not_substantiated"
