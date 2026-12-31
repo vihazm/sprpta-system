@@ -21,13 +21,11 @@ type SuggestionResult = {
   status: string; suggestion_id: number; suggestion: string | null; citations: Citation[]; considered: Clause[];
 };
 /** Where the officer's answer about one clause of their suggestion is saved. */
-type Feedback = { complaintId: number | string; suggestionId: number };
+type Feedback = { complaintId: number; suggestionId: number };
 
 export function CaseAiSuggestion({
   complaintId, role = "l2",
-}: { complaintId?: number; role?: Role }) {
-  const [caseId, setCaseId] = useState("");
-  const id = complaintId ?? caseId.trim();
+}: { complaintId: number; role?: Role }) {
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<SuggestionResult | null>(null);
   const [error, setError] = useState("");
@@ -40,7 +38,7 @@ export function CaseAiSuggestion({
     setFollowed(null);
     try {
       const response = await api<SuggestionResult>(
-        `/api/${role}/cases/${id}/suggestion-demo`,
+        `/api/${role}/cases/${complaintId}/suggestion-demo`,
         { method: "POST" },
       );
       if (response.ok) setResult(response.data);
@@ -53,35 +51,19 @@ export function CaseAiSuggestion({
   async function answerFollowed(value: boolean) {
     if (!result) return;
     const response = await api(
-      `/api/${role}/cases/${id}/suggestion-demo/${result.suggestion_id}/followed`,
+      `/api/${role}/cases/${complaintId}/suggestion-demo/${result.suggestion_id}/followed`,
       { method: "PUT", body: { followed: value } },
     );
     if (response.ok) setFollowed(value);
     else setError(response.message);
   }
 
-  const feedback = result ? { complaintId: id, suggestionId: result.suggestion_id } : undefined;
+  const feedback = result ? { complaintId, suggestionId: result.suggestion_id } : undefined;
   return (
     <Card className="gap-3">
       <CardHeading title="AI suggestion" subtitle="Advisory only. The officer decides." />
-      {complaintId === undefined && (
-        <label className="grid gap-1 text-sm">
-          Escalated complaint ID
-          <input
-            className="w-48 rounded-lg border border-slate-300 px-3 py-2"
-            inputMode="numeric"
-            value={caseId}
-            disabled={pending}
-            onChange={(event) => {
-              setCaseId(event.currentTarget.value);
-              setResult(null);
-              setError("");
-            }}
-          />
-        </label>
-      )}
       <div>
-        <PillButton primary disabled={pending || !/^[1-9]\d{0,18}$/.test(String(id))} onClick={() => void requestSuggestion()}>
+        <PillButton primary disabled={pending} onClick={() => void requestSuggestion()}>
           {pending ? "Checking evidence…" : "Request suggestion"}
         </PillButton>
       </div>
