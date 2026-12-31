@@ -1,6 +1,5 @@
 import { type ApiResult, api } from "@/lib/api-client";
 import { mapData } from "@/components/l2/api";
-import { type AppealIn, toAppeal } from "../appeals/api";
 import type { PersonRating, RatedPersonType, RatingBand, RatingPage } from "../types";
 
 // The calls behind the Ratings screens (UI-L3-09). The rating is worked out by the server from the decided
@@ -47,7 +46,6 @@ type PersonIn = {
   pending: { complaint_id: number; reference_number: string | null; severity: string; status: string }[];
   commendations: { recommendation_id: number; title: string; verified_on: string }[];
   history: { computed_at: string; score: number; band: RatingBand; trigger: string; formula_version: number }[];
-  appeals: AppealIn[];
 };
 
 export async function loadRatings(query: RatingQuery): Promise<ApiResult<RatingPage>> {
@@ -102,6 +100,5 @@ export async function loadPersonRating(id: number): Promise<ApiResult<PersonRati
     pending: p.pending.map((c) => ({ caseId: c.complaint_id, reference: c.reference_number, severity: c.severity, status: c.status })),
     commendations: p.commendations.map((c) => ({ id: c.recommendation_id, title: c.title, verifiedOn: c.verified_on })),
     history: p.history.map((h) => ({ computedAt: h.computed_at, score: h.score, band: h.band, trigger: h.trigger, version: h.formula_version })),
-    appeals: p.appeals.map(toAppeal),
   }));
 }

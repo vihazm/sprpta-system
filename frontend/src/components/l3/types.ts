@@ -59,7 +59,7 @@ export type RecommendationEvent = {
 
 export type ManagedRecommendation = RecommendationDetail & { history: RecommendationEvent[] };
 
-// Staff ratings and their appeals (UI-L3-09, UI-L3-10).
+// Staff ratings (UI-L3-09).
 export type RatedPersonType = "driver" | "conductor" | "sprpta_staff";
 export type RatingBand = "excellent" | "good" | "needs_improvement" | "poor";
 
@@ -84,25 +84,6 @@ export type RatedComplaint = {
   decidedOn: string;
 };
 
-export type Appeal = {
-  id: number;
-  personId: number;
-  personName: string;
-  caseId: number | null;
-  reference: string | null;
-  severity: string | null;
-  outcome: DecisionOutcome | null; // the disputed complaint's outcome as it stands now
-  reason: string;
-  status: "open" | "resolved";
-  recordedBy: string;
-  lodgedAt: string;
-  resolvedBy: string | null;
-  resolvedAt: string | null;
-  resolution: string | null;
-  scoreBefore: number | null;
-  scoreAfter: number | null;
-};
-
 export type PersonRating = {
   personId: number;
   name: string;
@@ -119,5 +100,4 @@ export type PersonRating = {
   pending: { caseId: number; reference: string | null; severity: string; status: string }[];
   commendations: { id: number; title: string; verifiedOn: string }[];
   history: { computedAt: string; score: number; band: RatingBand; trigger: string; version: number }[];
-  appeals: Appeal[];
 };
