@@ -9,7 +9,7 @@ pending one is only listed. Each verified commendation is one credit, up to the 
 administrator sets (settings_service.rating_constants).
 
 The score is worked out from the records whenever it is asked for, so the window moves on by itself. A snapshot is
-stored when something changes it (an outcome, a verified commendation, an appeal, a re-link) and keeps the formula
+stored when something changes it (an outcome, a verified commendation) and keeps the formula
 version and the complaints behind that score.
 """
 

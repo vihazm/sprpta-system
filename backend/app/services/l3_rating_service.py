@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.enums import PersonType, RatingBand
 from app.models import Person, RatingSnapshot
 from app.schemas.l3_ratings import Formula, PersonRating, RatingPage, RatingRow, SnapshotRow
-from app.services import l3_appeal_service, rating_service
+from app.services import rating_service
 from app.services.complaint_intake_service import ComplaintError
 
 PAGE_SIZE = 25
@@ -64,6 +64,5 @@ def person_rating(db: Session, person_id: int) -> PersonRating:
             )
             for s in snapshots
         ],
-        appeals=l3_appeal_service.appeals_of(db, person_id),
         **rating_service.breakdown(db, person_id, r),
     )

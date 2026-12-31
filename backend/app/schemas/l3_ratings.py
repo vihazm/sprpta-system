@@ -1,11 +1,10 @@
-"""Request and response shapes of staff ratings and their appeals for Level 3 (UC-L3-06, UC-L3-07)."""
+"""Request and response shapes of staff ratings for Level 3 (UC-L3-06)."""
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from app.core.enums import AppealStatus, DecisionOutcome, PersonType, RatingBand
-from app.schemas.l1_complaints import Id, Text
+from app.core.enums import DecisionOutcome, PersonType, RatingBand
 
 
 class RatingRow(BaseModel):
@@ -61,27 +60,8 @@ class SnapshotRow(BaseModel):
     computed_at: datetime
     score: float
     band: RatingBand
-    trigger: str  # outcome_change, commendation_verified, appeal or relink
+    trigger: str  # outcome_change, or commendation_verified
     formula_version: int
-
-
-class AppealRow(BaseModel):
-    id: int
-    person_id: int
-    person_name: str
-    complaint_id: int | None
-    reference_number: str | None
-    severity: str | None  # of the disputed complaint
-    outcome: DecisionOutcome | None  # its outcome as it stands now
-    reason: str
-    status: AppealStatus
-    recorded_by: str
-    lodged_at: datetime
-    resolved_by: str | None
-    resolved_at: datetime | None
-    resolution: str | None
-    score_before: float | None
-    score_after: float | None
 
 
 class PersonRating(BaseModel):
@@ -100,22 +80,3 @@ class PersonRating(BaseModel):
     pending: list[PendingComplaint]
     commendations: list[RatedCommendation]
     history: list[SnapshotRow]
-    appeals: list[AppealRow]
-
-
-class AppealBody(BaseModel):
-    person_id: Id
-    complaint_id: Id | None = None  # the disputed complaint, if the appeal is about one
-    reason: Text = Field(min_length=1, max_length=2000, pattern=r"\S")
-
-
-class ResolveBody(BaseModel):
-    resolution: Text = Field(min_length=1, max_length=2000, pattern=r"\S")  # what was decided and why
-    outcome: DecisionOutcome | None = None  # correct the disputed complaint's outcome
-    relink_to_person_id: Id | None = None  # the complaint was against someone else
-
-
-class AppealPage(BaseModel):
-    items: list[AppealRow]
-    total: int
-    open: int

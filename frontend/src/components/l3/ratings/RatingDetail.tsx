@@ -4,13 +4,12 @@ import { Note } from "@/components/dashboard/Note";
 import { Card, CardHeading, Chip, PillLink, muted } from "@/components/dashboard/ui";
 import { OUTCOME_LABEL, dateTime, shortDate } from "@/components/l2/format";
 import type { PersonRating } from "../types";
-import { AppealForm } from "./AppealForm";
 import { BAND_LABEL, BAND_TONE, PERSON_TYPE_LABEL, TRIGGER_LABEL, num } from "./format";
 
 const th = "whitespace-nowrap px-2.5 py-1 text-left text-[0.69rem] font-bold uppercase tracking-[0.07em] text-muted";
 
 // One person's rating (UI-L3-09): the score and the sum behind it, the complaints and commendations that make it,
-// and the appeals about it. Level 3 changes a rating only by resolving an appeal.
+// and how it changed. It is read-only.
 export function RatingDetail({ rating: r }: { rating: PersonRating }) {
   const f = r.formula;
   const facts = [
@@ -117,23 +116,7 @@ export function RatingDetail({ rating: r }: { rating: PersonRating }) {
       </Card>
 
       <Card>
-        <CardHeading title="Appeals" subtitle="If this rating is disputed, record the appeal here and resolve it from its page." />
-        {r.appeals.length === 0 && <Note>No appeal has been recorded about this person.</Note>}
-        <ul className="m-0 flex list-none flex-col p-0">
-          {r.appeals.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f1ebed] py-2.5 first:border-t-0 first:pt-0">
-              <Link href={`/l3/appeals/${a.id}`} className="focus-ring text-[0.84rem] font-extrabold text-crimson-hover hover:underline">
-                {a.reference ?? "About the rating"} · {a.reason.length > 70 ? `${a.reason.slice(0, 70)}…` : a.reason}
-              </Link>
-              <Chip tone={a.status === "open" ? "warn" : "ok"}>{a.status === "open" ? "Open" : "Resolved"}</Chip>
-            </li>
-          ))}
-        </ul>
-        <AppealForm personId={r.personId} complaints={r.complaints} />
-      </Card>
-
-      <Card>
-        <CardHeading title="How the rating changed" subtitle="A record is stored whenever a decision, a commendation, an appeal or a moved complaint changes it." />
+        <CardHeading title="How the rating changed" subtitle="A record is stored whenever a decision, or a commendation changes it." />
         {r.history.length === 0 && <Note>Nothing has changed this rating yet.</Note>}
         <ul className="m-0 flex list-none flex-col p-0">
           {r.history.map((h) => (
