@@ -95,14 +95,10 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Dashboard", href: "/l3/dashboard", icon: "dashboard" },
     { label: "Statistics", href: "/l3/statistics", icon: "chart" },
     { label: "Escalated cases", href: "/l3/escalated", icon: "escalate" },
-    ...(process.env.NODE_ENV === "development"
-      ? [{ label: "AI suggestion demo", href: "/l3/suggestion-demo", icon: "bulb" as const }]
-      : []),
     { label: "Recommendations", href: "/l3/recommendations", icon: "bulb" },
     { label: "Reports", href: "/l3/reports", icon: "report" },
     { label: "Audit trail", href: "/l3/audit", icon: "clock" },
     { label: "Ratings", href: "/l3/ratings", icon: "star" },
-    { label: "Appeals", href: "/l3/appeals", icon: "scales" },
   ],
   admin: [
     { label: "Dashboard", href: "/admin/dashboard", icon: "dashboard" },

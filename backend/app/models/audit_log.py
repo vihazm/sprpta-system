@@ -37,5 +37,5 @@ class AuditLog(Base):
     complaint_id: Mapped[int | None] = mapped_column(ForeignKey("complaints.id"))  # set when the row concerns a case
     from_status: Mapped[ComplaintStatus | None] = mapped_column(ComplaintStatusType)
     to_status: Mapped[ComplaintStatus | None] = mapped_column(ComplaintStatusType)
-    reason: Mapped[str | None] = mapped_column(Text)  # mandatory reasons (reject, escalate, re-link) are copied here
+    reason: Mapped[str | None] = mapped_column(Text)  # mandatory reasons (reject, escalate) are copied here
     details: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # old and new values for edits and corrections

@@ -1,4 +1,7 @@
-"""Staff rating (DB doc 5.4 and 5.5): stored results of the rating formula, and appeals against them."""
+"""Staff rating (DB doc 5.4 and 5.5): stored results of the rating formula.
+
+The rating_appeals table is no longer used: the appeals feature was removed. Its model stays so that the models
+still match the migrations."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -50,12 +53,12 @@ class RatingSnapshot(Base):
     formula_version: Mapped[int] = mapped_column(Integer)  # copied from system_settings
     # Contributing complaints with weights, pending complaints (listed, not counted), commendations.
     breakdown: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    # outcome_change, commendation_verified, appeal, relink or viewed
+    # outcome_change, commendation_verified or viewed
     trigger: Mapped[str] = mapped_column(Text)
 
 
 class RatingAppeal(Base):
-    """DB doc 5.5: an appeal about a rating, recorded by L3 (how appeals arrive is still open)."""
+    """DB doc 5.5. Unused: nothing reads or writes it."""
 
     __tablename__ = "rating_appeals"
 

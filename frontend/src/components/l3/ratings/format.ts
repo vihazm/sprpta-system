@@ -20,8 +20,6 @@ export const PERSON_TYPE_LABEL: Record<RatedPersonType, string> = {
 export const TRIGGER_LABEL: Record<string, string> = {
   outcome_change: "A decision was made",
   commendation_verified: "A commendation changed",
-  appeal: "An appeal",
-  relink: "A complaint was moved",
 };
 
 /** A score or weight without a needless ".0": 77 stays 77, 87.5 stays 87.5. */
