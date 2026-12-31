@@ -113,7 +113,7 @@ export function RatingDetail({ rating: r }: { rating: PersonRating }) {
       </Card>
 
       <Card>
-        <CardHeading title="How the rating changed" subtitle="A record is stored whenever a decision, or a commendation changes it." />
+        <CardHeading title="How the rating changed" subtitle="A record is stored whenever a decision or a commendation changes it." />
         {r.history.length === 0 && <Note>Nothing has changed this rating yet.</Note>}
         <ul className="m-0 flex list-none flex-col p-0">
           {r.history.map((h) => (
