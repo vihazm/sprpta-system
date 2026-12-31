@@ -8,7 +8,7 @@ import { BAND_LABEL, BAND_TONE, PERSON_TYPE_LABEL, TRIGGER_LABEL, num } from "./
 
 const th = "whitespace-nowrap px-2.5 py-1 text-left text-[0.69rem] font-bold uppercase tracking-[0.07em] text-muted";
 
-// One person's rating (UI-L3-09): the score and the sum behind it, the complaints and commendations that make it,
+// One person's rating (UI-L3-09): the score and band, the complaints and commendations that make it,
 // and how it changed. It is read-only.
 export function RatingDetail({ rating: r }: { rating: PersonRating }) {
   const f = r.formula;
@@ -29,13 +29,10 @@ export function RatingDetail({ rating: r }: { rating: PersonRating }) {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="font-display text-[1.6rem] leading-[1.15] tracking-[-0.035em]">{r.name}</h2>
-            <div className="mt-2 flex items-center gap-2.5">
+            <div className="mt-2">
               <Chip tone={BAND_TONE[r.band]} large>
                 {BAND_LABEL[r.band]}
               </Chip>
-              <span className={muted}>
-                100 − {f.penaltyMultiplier} × {num(r.penalty)} + {f.creditValue} × {r.credits}, kept between 0 and 100
-              </span>
             </div>
           </div>
           <p className="font-display text-[3.2rem] leading-none tracking-[-0.04em] tabular-nums" aria-label={`Score ${num(r.score)} out of 100`}>
